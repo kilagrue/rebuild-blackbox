@@ -2,6 +2,7 @@ package top.rebuild.blackbox_tester;
 
 import static top.rebuild.blackbox_tester.TestLog.Kind.*;
 import android.app.Activity;
+import android.webkit.*;
 import android.content.*;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
@@ -111,6 +112,7 @@ public class MainActivity extends Activity {
                 + "\ndata " + getApplicationInfo().dataDir + "\n外部 " + Environment.getExternalStorageDirectory()
                 + "\n下载 " + downloads() + "\n挂载 " + Environment.getExternalStorageState()));
         test("外部绝对路径 · SQLite 中文目录", this::sqliteExternal);
+        button("WebView · 离线页面与存储", v -> run("WebView", this::probeWeb));
         if (active != null && !waiting) {
             log(警告, "界面重建，测试中断");
             finishLog();
@@ -178,6 +180,56 @@ public class MainActivity extends Activity {
     }
 
     private void finishLog() { finishLog(false); }
+    private WebView probeView;
+    private final Handler webHandler = new Handler(Looper.getMainLooper());
+
+    private void releaseWeb() {
+        webHandler.removeCallbacksAndMessages(null);
+        WebView old = probeView;
+        probeView = null;
+        if (old != null) old.destroy();
+    }
+
+
+    private void endWeb(WebView view, String failure) {
+        if (view != probeView) return;
+        if (failure == null) log("页面加载、脚本执行和本地存储回读成功");
+        else log(报错, failure);
+        releaseWeb();
+        finishLog();
+    }
+
+    private void probeWeb() {
+        log("初始化 WebView");
+        WebView view = probeView = new WebView(this);
+        try {
+            log("内核 " + view.getSettings().getUserAgentString());
+            view.getSettings().setJavaScriptEnabled(true);
+            view.getSettings().setDomStorageEnabled(true);
+            view.setWebViewClient(new WebViewClient() {
+                @Override public void onPageFinished(WebView source, String url) {
+                    if (source != probeView) return;
+                    log("页面已加载，验证脚本与 localStorage");
+                    source.evaluateJavascript("(function(){try{if(document.title!=='BBTest')return 'title';"
+                            + "localStorage.setItem('bbProbe','ok');var v=localStorage.getItem('bbProbe');"
+                            + "localStorage.removeItem('bbProbe');return v;}catch(e){return String(e);}})()",
+                            result -> endWeb(source, "\"ok\"".equals(result) ? null : "脚本返回 " + result));
+                }
+
+                @Override public boolean onRenderProcessGone(WebView source, RenderProcessGoneDetail detail) {
+                    endWeb(source, "渲染进程退出，崩溃=" + detail.didCrash());
+                    return true;
+                }
+            });
+            webHandler.postDelayed(() -> endWeb(view, "等待页面或脚本返回超时"), 15000);
+            view.loadDataWithBaseURL("https://bbtest.invalid/", "<title>BBTest</title><p>OK</p>",
+                    "text/html", "UTF-8", null);
+        } catch (RuntimeException | LinkageError failure) {
+            releaseWeb();
+            throw failure;
+        }
+    }
+
 
     private void finishLog(boolean cancelled) {
         runOnUiThread(() -> {
@@ -498,6 +550,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        releaseWeb();
         io.shutdownNow();
         super.onDestroy();
     }

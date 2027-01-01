@@ -1,6 +1,6 @@
 # 工具☆黑盒测试员
 
-独立 Android 应用，版本 1.3.0。工程名为 top.rebuild.blackbox-tester，安装包名为 top.rebuild.blackbox_tester。无原生库，不申请网络或广泛存储权限。
+独立 Android 应用，版本 1.4.0。工程名为 top.rebuild.blackbox-tester，安装包名为 top.rebuild.blackbox_tester。无原生库，不申请网络或广泛存储权限。
 
 [下载 Debug APK](../dist/BlackBoxTester-debug.apk)
 
@@ -34,3 +34,5 @@
 1.2.1 中，第 11 项将 /mnt/sdcard 和 /storage/emulated/legacy 不可用记为警告并保留异常。第 12 项对照 URI 和下载路径读取结果，检查清理数量。第 13 项在 Pictures 直接创建并回读 PNG。
 
 第 21 项按 Android 主用户的绝对路径测试自身 Android/data/包名/files/数据库测试 下的 SQLite 文件。使用随机文件名，校验写入、关闭、普通文件访问和只读重开后清理本次测试库。不会打开其他应用的数据库。
+
+WebView 离线测试在内存中加载固定 HTML，验证脚本执行与 localStorage 写入回读，完成后删除测试键。无需访问网络。
