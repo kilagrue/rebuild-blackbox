@@ -2,6 +2,7 @@ package top.niunaijun.blackbox.utils;
 
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
 
 public class TrieTree {
 
@@ -65,20 +66,25 @@ public class TrieTree {
         }
     }
 
-    public String search(String word) {
+    // Match complete path components, preferring e.g. /pkg/lib over /pkg.
+    public String search(String path) {
         TrieNode current = root;
-        for (int index = 0; index < word.length(); ++index) {
-            char content = word.charAt(index);
-
-            TrieNode node = new TrieNode(content, null);
-            if (current.children.contains(node))
-                current = current.nextNode(content);
-            else
-                return null;
-
-            if (current.isEnd)
-                return current.word;
+        String best = null;
+        for (int i = 0; i < path.length(); i++) {
+            current = current.nextNode(path.charAt(i));
+            if (current == null) break;
+            if (current.isEnd && (i + 1 == path.length() || path.charAt(i + 1) == '/')) {
+                best = current.word;
+            }
         }
-        return null;
+        return best;
+    }
+
+    public String redirect(String path, Map<String, String> rules, TrieTree exclusions) {
+        if (exclusions.search(path) != null) return path;
+        String prefix = search(path);
+        if (prefix == null) return path;
+        String target = rules.get(prefix);
+        return target == null ? path : target + path.substring(prefix.length());
     }
 }

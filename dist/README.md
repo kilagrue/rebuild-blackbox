@@ -1,6 +1,6 @@
-# BlackBox 2.1.0 测试安装包
+# BlackBox 2.2.0 测试安装包
 
-这两个 Debug 包包含 fix/android-launch 分支的启动兼容性修改。请根据分身应用的架构选择版本，手机也必须支持该架构。
+这两个 Debug 包包含 release/2.2.0 分支的启动兼容性修改。请根据分身应用的架构选择版本，手机也必须支持该架构。
 
 | 文件 | 应用架构 | 宿主包名 |
 | --- | --- | --- |
@@ -20,3 +20,19 @@
 ```
 
 产物位于 app/build/outputs/apk/。发布到此目录前请用 apksigner verify 检查签名，用 aapt dump badging 检查包名、版本和 ABI。更新后在 dist 执行 `sha256sum BlackBox*-debug.apk > SHA256SUMS`。
+
+## 2.2.0 测试重点
+
+版本代码为 13。请在 Android 13 上测试冷启动、加载原生库、图片文件名和分身用户间的数据隔离，并在 Android 10 上回归测试。
+
+- Pictures 沿用原有排除策略，保留完整路径。能否访问共享图片仍由系统权限决定。
+- 外部存储在进程初始化时不可用，分身会使用宿主内部的 blackbox/external 目录。恢复挂载后重启进程可能切回外部目录，两处文件不会自动同步。
+- 路径测试只验证字符串映射，不验证系统存储权限、MediaStore 或原生直接读写。
+
+在仓库根目录运行路径测试
+
+```sh
+mkdir -p build/path-tests
+javac -d build/path-tests Bcore/src/main/java/top/niunaijun/blackbox/utils/TrieTree.java tests/PathMappingTest.java
+java -cp build/path-tests PathMappingTest
+```

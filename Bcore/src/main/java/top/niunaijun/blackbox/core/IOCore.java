@@ -4,7 +4,7 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
-import android.os.Environment;
+import android.os.Build;
 import android.os.Process;
 import android.text.TextUtils;
 
@@ -13,7 +13,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 
 import top.niunaijun.blackbox.BlackBoxCore;
@@ -60,27 +59,11 @@ public class IOCore {
     }
 
     public void addBlackRedirect(String path) {
-        if (TextUtils.isEmpty(path))
-            return;
-        sBlackTree.add(path);
+        if (!TextUtils.isEmpty(path)) sBlackTree.add(path);
     }
 
     public String redirectPath(String path) {
-        if (TextUtils.isEmpty(path))
-            return path;
-        if (path.contains("/blackbox/")) {
-            return path;
-        }
-        String search = sBlackTree.search(path);
-        if (!TextUtils.isEmpty(search))
-            return search;
-
-        //Search the key from TrieTree
-        String key = mTrieTree.search(path);
-        if (!TextUtils.isEmpty(key))
-            path = path.replace(key, Objects.requireNonNull(mRedirectMap.get(key)));
-
-        return path;
+        return redirectPath(path, mRedirectMap);
     }
 
     public File redirectPath(File path) {
@@ -94,12 +77,7 @@ public class IOCore {
         if (TextUtils.isEmpty(path))
             return path;
 
-        //Search the key from TrieTree
-        String key = mTrieTree.search(path);
-        if (!TextUtils.isEmpty(key))
-            path = path.replace(key, Objects.requireNonNull(rule.get(key)));
-
-        return path;
+        return mTrieTree.redirect(path, rule, sBlackTree);
     }
 
     public File redirectPath(File path, Map<String, String> rule) {
@@ -119,20 +97,25 @@ public class IOCore {
             ApplicationInfo packageInfo = BlackBoxCore.getBPackageManager().getApplicationInfo(packageName, PackageManager.GET_META_DATA, BActivityThread.getUserId());
             int systemUserId = BlackBoxCore.getHostUserId();
             rule.put(String.format("/data/data/%s/lib", packageName), packageInfo.nativeLibraryDir);
-            rule.put(String.format("/data/user/%d/%s/lib", systemUserId, packageName), packageInfo.nativeLibraryDir);
+            rule.put("/data/user/" + systemUserId + "/" + packageName + "/lib", packageInfo.nativeLibraryDir);
 
             rule.put(String.format("/data/data/%s", packageName), packageInfo.dataDir);
-            rule.put(String.format("/data/user/%d/%s", systemUserId, packageName), packageInfo.dataDir);
+            rule.put("/data/user/" + systemUserId + "/" + packageName, packageInfo.dataDir);
 
-            if (BlackBoxCore.getContext().getExternalCacheDir() != null && context.getExternalCacheDir() != null) {
-                File external = BEnvironment.getExternalUserDir(BActivityThread.getUserId());
+            if (Build.VERSION.SDK_INT >= 24) {
+                rule.put("/data/user_de/" + systemUserId + "/" + packageName,
+                        packageInfo.deviceProtectedDataDir);
+            }
 
-                // sdcard
-                rule.put("/sdcard", external.getAbsolutePath());
-                rule.put(String.format("/storage/emulated/%d", systemUserId), external.getAbsolutePath());
-
-                blackRule.add("/sdcard/Pictures");
-                blackRule.add(String.format("/storage/emulated/%d/Pictures", systemUserId));
+            // Use the same root as BStorageManagerService, even before the
+            // guest has created its external cache.
+            String external = BEnvironment.getExternalUserDir(BActivityThread.getUserId()).getAbsolutePath();
+            blackRule.add(BEnvironment.getVirtualRoot().getAbsolutePath());
+            blackRule.add(BEnvironment.getExternalVirtualRoot().getAbsolutePath());
+            for (String alias : new String[]{"/sdcard", "/mnt/sdcard",
+                    "/storage/self/primary", "/storage/emulated/" + systemUserId}) {
+                rule.put(alias, external);
+                blackRule.add(alias + "/Pictures");
             }
             if (BlackBoxCore.get().isHideRoot()) {
                 hideRoot(rule);

@@ -17,7 +17,18 @@ import top.niunaijun.blackbox.utils.FileUtils;
  */
 public class BEnvironment {
     private static final File sVirtualRoot = new File(BlackBoxCore.getContext().getCacheDir().getParent(), "blackbox");
-    private static final File sExternalVirtualRoot = BlackBoxCore.getContext().getExternalFilesDir("blackbox");
+    private static final File sExternalVirtualRoot = resolveExternalRoot();
+
+    private static File resolveExternalRoot() {
+        try {
+            File root = BlackBoxCore.getContext().getExternalFilesDir("blackbox");
+            if (root != null) return root;
+        } catch (RuntimeException e) {
+            android.util.Log.w("BEnvironment", "External storage unavailable", e);
+        }
+        // Never resolve a null parent as a relative path.
+        return new File(sVirtualRoot, "external");
+    }
 
     public static File JUNIT_JAR = new File(getCacheDir(), "junit.apk");
     public static File EMPTY_JAR = new File(getCacheDir(), "empty.apk");
