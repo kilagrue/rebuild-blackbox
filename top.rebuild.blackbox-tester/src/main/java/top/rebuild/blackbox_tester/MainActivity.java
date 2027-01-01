@@ -187,7 +187,10 @@ public class MainActivity extends Activity {
         webHandler.removeCallbacksAndMessages(null);
         WebView old = probeView;
         probeView = null;
-        if (old != null) old.destroy();
+        if (old != null) {
+            if (old.getParent() instanceof ViewGroup) ((ViewGroup) old.getParent()).removeView(old);
+            old.destroy();
+        }
     }
 
 
@@ -200,7 +203,11 @@ public class MainActivity extends Activity {
     }
 
     private void probeWeb() {
-        log("初始化 WebView");
+        if (!hasWindowFocus()) throw new IllegalStateException("测试窗口未获得焦点");
+        log("前台查询剪贴板描述");
+        ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        clipboard.getPrimaryClipDescription(); // Empty clipboard is valid. Never log its contents.
+        log("剪贴板描述查询完成，初始化 WebView");
         WebView view = probeView = new WebView(this);
         try {
             log("内核 " + view.getSettings().getUserAgentString());
@@ -209,6 +216,10 @@ public class MainActivity extends Activity {
             view.setWebViewClient(new WebViewClient() {
                 @Override public void onPageFinished(WebView source, String url) {
                     if (source != probeView) return;
+                    if (!source.isAttachedToWindow() || !source.hasWindowFocus()) {
+                        endWeb(source, "WebView 未获得窗口焦点");
+                        return;
+                    }
                     log("页面已加载，验证脚本与 localStorage");
                     source.evaluateJavascript("(function(){try{if(document.title!=='BBTest')return 'title';"
                             + "localStorage.setItem('bbProbe','ok');var v=localStorage.getItem('bbProbe');"
@@ -221,6 +232,8 @@ public class MainActivity extends Activity {
                     return true;
                 }
             });
+            // Exercise window focus dispatch, which a detached WebView never receives.
+            addContentView(view, new ViewGroup.LayoutParams(1, 1));
             webHandler.postDelayed(() -> endWeb(view, "等待页面或脚本返回超时"), 15000);
             view.loadDataWithBaseURL("https://bbtest.invalid/", "<title>BBTest</title><p>OK</p>",
                     "text/html", "UTF-8", null);

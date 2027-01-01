@@ -40,4 +40,7 @@ public interface ContextImpl {
 
     @BMethod
     Object getAttributionSource();
+
+    @BField
+    Object mAttributionSource();
 }

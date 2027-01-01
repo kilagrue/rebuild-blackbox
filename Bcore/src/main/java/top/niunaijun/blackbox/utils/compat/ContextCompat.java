@@ -65,6 +65,16 @@ public class ContextCompat {
                 e.printStackTrace();
             }
 
+            // Android 12+ derives getOpPackageName() from the Context attribution
+            // source. Swap only the guest Context's direct source before WebView
+            // requests ClipboardManager. Never mutate a shared source or its chain.
+            if (BuildCompat.isS() && view != null && view.packageName.equals(context.getPackageName())) {
+                Object original = BRContextImpl.get(context).getAttributionSource();
+                Object host = providerSource(original);
+                if (host != null && host != original) {
+                    BRContextImpl.get(context)._set_mAttributionSource(host);
+                }
+            }
             BRContextImpl.get(context)._set_mBasePackageName(BlackBoxCore.getHostPkg());
             BRContextImplKitkat.get(context)._set_mOpPackageName(BlackBoxCore.getHostPkg());
             BRContentResolver.get(context.getContentResolver())._set_mPackageName(BlackBoxCore.getHostPkg());
