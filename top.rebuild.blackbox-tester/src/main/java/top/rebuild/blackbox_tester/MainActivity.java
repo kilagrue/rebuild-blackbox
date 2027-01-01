@@ -1,5 +1,6 @@
 package top.rebuild.blackbox_tester;
 
+import static top.rebuild.blackbox_tester.TestLog.Kind.*;
 import android.app.Activity;
 import android.content.*;
 import android.database.Cursor;
@@ -28,6 +29,8 @@ public class MainActivity extends Activity {
     private ScrollView console;
     private TextView output;
     private int count;
+    private String active;
+    private boolean waiting;
     private Uri lastTree;
     private volatile List<Uri> lastFiles = Collections.emptyList();
     private interface Test { void run() throws Exception; }
@@ -40,14 +43,26 @@ public class MainActivity extends Activity {
         console = findViewById(R.id.console);
         if (state != null) {
             output.setText(state.getString("log", ""));
+            active = state.getString("active");
+            waiting = state.getBoolean("waiting");
+            if (active != null && !waiting) {
+                log(警告, "界面重建，测试中断");
+                finishLog();
+            }
             lastTree = state.getParcelable("tree");
             ArrayList<Uri> saved = state.getParcelableArrayList("files");
             if (saved != null) lastFiles = saved;
         }
         findViewById(R.id.copy).setOnClickListener(v -> {
-            if (output.length() > 0) run("复制", () ->
+            if (output.length() > 0) try {
                     ((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(
-                            ClipData.newPlainText("BlackBox Tester", output.getText().toString())));
+                            ClipData.newPlainText("BlackBox Tester", output.getText().toString()));
+            } catch (RuntimeException e) {
+                boolean standalone = active == null;
+                if (standalone) begin(0, "复制");
+                log(报错, "复制失败 " + e);
+                if (standalone) finishLog();
+            }
         });
         findViewById(R.id.clear).setOnClickListener(v -> output.setText(""));
 
@@ -88,6 +103,7 @@ public class MainActivity extends Activity {
                 + "\nAPK " + getPackageCodePath() + "\nSO " + getApplicationInfo().nativeLibraryDir
                 + "\ndata " + getApplicationInfo().dataDir + "\n外部 " + Environment.getExternalStorageDirectory()
                 + "\n下载 " + downloads() + "\n挂载 " + Environment.getExternalStorageState()));
+        enableTests(active == null);
     }
 
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
@@ -107,29 +123,77 @@ public class MainActivity extends Activity {
         b.setStateListAnimator(null);
         b.setPadding(dp(16), dp(10), dp(12), dp(10));
         b.setMinimumHeight(dp(52));
-        b.setOnClickListener(click);
+        int id = count;
+        b.setOnClickListener(v -> {
+            if (active != null) return;
+            begin(id, name);
+            click.onClick(v);
+        });
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.bottomMargin = dp(7);
         actions.addView(b, params);
     }
 
-    private void log(String line) {
-        String time = new SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new Date());
+    private void enableTests(boolean enabled) {
+        for (int i = 0; i < actions.getChildCount(); i++)
+            actions.getChildAt(i).setEnabled(enabled);
+        findViewById(R.id.clear).setEnabled(enabled);
+    }
+
+    private void begin(int id, String name) {
+        active = name;
+        enableTests(false);
+        append(TestLog.start(id, name));
+        log(动作, name);
+    }
+
+    private void finishLog() {
+        runOnUiThread(() -> {
+            if (isDestroyed() || active == null) return;
+            append(TestLog.end(active));
+            active = null;
+            waiting = false;
+            enableTests(true);
+        });
+    }
+
+    private void log(String line) { log(信息, line); }
+
+    private void log(TestLog.Kind kind, String line) {
+        append(TestLog.lines(kind, line, new Date()));
+    }
+
+    private void append(String value) {
         runOnUiThread(() -> {
             if (isDestroyed()) return;
-            String text = output.getText() + "[" + time + "] " + line + "\n";
-            output.setText(text.substring(Math.max(0, text.length() - 32000)));
+            String text = output.getText() + value;
+            while (text.length() > 32000) {
+                int next = text.indexOf("\n\n\n### ");
+                if (next < 0) break;
+                text = text.substring(next + 3);
+            }
+            output.setText(text);
             console.post(() -> console.scrollTo(0, output.getHeight()));
         });
     }
 
     private void run(String name, Test task) {
         try { task.run(); }
-        catch (Exception | LinkageError e) { log("失败 · " + name + "\n" + android.util.Log.getStackTraceString(e)); }
+        catch (Exception | LinkageError e) {
+            log(报错, "失败 · " + name + "\n" + android.util.Log.getStackTraceString(e));
+            finishLog();
+        }
+    }
+
+    private void execute(String name, Test task) {
+        io.execute(() -> run(name, () -> {
+            task.run();
+            finishLog();
+        }));
     }
 
     private void test(String name, Test task) {
-        button(name, v -> io.execute(() -> { log(name); run(name, task); }));
+        button(name, v -> execute(name, task));
     }
 
     private void picker(String name, String action, String type, boolean multi, int code) {
@@ -140,14 +204,21 @@ public class MainActivity extends Activity {
                 intent.addCategory(Intent.CATEGORY_OPENABLE);
             if (multi) intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
             if (code == SAVE) intent.putExtra(Intent.EXTRA_TITLE, filename());
-            log(name + "  " + action);
+            log(意图, action);
+            waiting = true;
             startActivityForResult(intent, code);
         }));
     }
 
     @Override protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
-        if (result != RESULT_OK || data == null) { log("取消 · result=" + result); return; }
+        if (!waiting) return;
+        waiting = false;
+        if (result != RESULT_OK || data == null) {
+            log(result == RESULT_CANCELED ? 提示 : 报错, "取消或无返回数据 · result=" + result);
+            finishLog();
+            return;
+        }
         run("解析返回值", () -> {
             LinkedHashSet<Uri> set = new LinkedHashSet<>();
             if (data.getData() != null) set.add(data.getData());
@@ -157,17 +228,17 @@ public class MainActivity extends Activity {
             if (set.isEmpty()) throw new IOException("未返回 URI");
             ArrayList<Uri> uris = new ArrayList<>(set);
             ArrayList<String> paths = data.getStringArrayListExtra("blackbox.virtualPaths");
-            log("返回 " + uris.size() + " 项 · flags=0x" + Integer.toHexString(data.getFlags())
+            log(意图, "返回 " + uris.size() + " 项 · flags=0x" + Integer.toHexString(data.getFlags())
                     + "\n映射 " + paths);
             Uri first = uris.get(0);
             if (code == TREE) lastTree = first;
             if (code == FILE) lastFiles = uris;
-            io.execute(() -> run("结果验证", () -> {
+            execute("结果验证", () -> {
                 if (code == TREE) listTree(first);
                 else if (code == SAVE) writeUri(first);
                 else for (int i = 0; i < uris.size(); i++)
                     inspect(uris.get(i), paths != null && i < paths.size() ? paths.get(i) : null);
-            }));
+            });
         });
     }
 
@@ -186,18 +257,21 @@ public class MainActivity extends Activity {
                 }
                 if (info.length() > 0) log(info.toString().trim());
             }
-        } catch (Exception e) { log("元数据 " + e); }
+        } catch (Exception e) { log(警告, "元数据 " + e); }
         String digest = null;
         try {
             digest = sample(resolver().openInputStream(uri));
             log("URI 读取成功 " + digest);
-        } catch (Exception e) { log("URI 读取失败 " + e); }
-        if (mapped == null || !mapped.startsWith("/")) { log("未提供绝对路径"); return; }
+        } catch (Exception e) { log(报错, "URI 读取失败 " + e); }
+        if (mapped == null || !mapped.startsWith("/")) { log(警告, "未提供绝对路径"); return; }
         try {
             String direct = sample(new FileInputStream(mapped));
-            log("路径读取成功 " + direct + (digest == null ? "" :
-                    direct.equals(digest) ? "\n样本一致" : "\n样本不同"));
-        } catch (Exception e) { log("路径读取失败 " + e); }
+            log("路径读取成功 " + direct);
+            if (digest != null) {
+                boolean same = direct.equals(digest);
+                log(same ? 信息 : 警告, same ? "样本一致" : "样本不同");
+            }
+        } catch (Exception e) { log(报错, "路径读取失败 " + e); }
     }
 
     private static String sample(InputStream stream) throws Exception {
@@ -252,7 +326,7 @@ public class MainActivity extends Activity {
 
     private void writeUri(Uri uri) throws Exception {
         byte[] marker = filename().getBytes("UTF-8");
-        log("写入 " + uri);
+        log(动作, "写入 " + uri);
         try (OutputStream out = resolver().openOutputStream(uri, "wt")) {
             if (out == null) throw new IOException("空输出流");
             out.write(marker);
@@ -271,7 +345,7 @@ public class MainActivity extends Activity {
         Uri uri = resolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
         if (uri == null) throw new IOException("MediaStore 创建失败");
         try { writeUri(uri); }
-        finally { log("清理 MediaStore 条目 " + resolver().delete(uri, null, null)); }
+        finally { log(动作, "清理 MediaStore 条目 " + resolver().delete(uri, null, null)); }
     }
 
     private void probe(File dir) throws Exception {
@@ -285,7 +359,7 @@ public class MainActivity extends Activity {
             if (!sample(new ByteArrayInputStream(marker)).equals(sample(new FileInputStream(file))))
                 throw new IOException("回读不同");
             log("写入并回读成功 " + file.getCanonicalPath());
-        } finally { if (!file.delete()) log("清理失败 " + file); }
+        } finally { if (!file.delete()) log(警告, "清理失败 " + file); }
     }
 
     private void aliases() throws Exception {
@@ -299,14 +373,17 @@ public class MainActivity extends Activity {
             for (String root : new String[]{"/sdcard", "/mnt/sdcard", "/storage/self/primary",
                     "/storage/emulated/0", "/storage/emulated/legacy"}) {
                 File candidate = new File(root + "/Download", file.getName());
-                try { log(root + (expected.equals(sample(new FileInputStream(candidate))) ? "  一致" : "  不同")); }
-                catch (Exception e) { log(root + "  " + e); }
+                try { boolean same = expected.equals(sample(new FileInputStream(candidate)));
+                    log(same ? 信息 : 警告, root + (same ? "  一致" : "  不同")); }
+                catch (Exception e) { log(报错, root + "  " + e); }
             }
-        } finally { if (!file.delete()) log("清理失败 " + file); }
+        } finally { if (!file.delete()) log(警告, "清理失败 " + file); }
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
+        state.putString("active", active);
+        state.putBoolean("waiting", waiting);
         state.putString("log", output.getText().toString());
         state.putParcelable("tree", lastTree);
         state.putParcelableArrayList("files", new ArrayList<>(lastFiles));

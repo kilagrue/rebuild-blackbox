@@ -70,7 +70,7 @@ java -cp build/path-tests PathMappingTest
 
 ## 附属测试工具
 
-[工具☆黑盒测试员 1.0.0](BlackBoxTester-debug.apk) · [工程及对照测试方法](../top.rebuild.blackbox-tester/README.md)
+[工具☆黑盒测试员 1.1.0](BlackBoxTester-debug.apk) · [工程及对照测试方法](../top.rebuild.blackbox-tester/README.md)
 
 ## 2.3.0 虚拟磁盘选择器
 

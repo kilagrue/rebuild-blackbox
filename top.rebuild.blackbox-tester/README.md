@@ -1,6 +1,6 @@
 # 工具☆黑盒测试员
 
-独立 Android 应用，版本 1.0.0。工程名为 top.rebuild.blackbox-tester，安装包名为 top.rebuild.blackbox_tester。无原生库，不申请网络或广泛存储权限。
+独立 Android 应用，版本 1.1.0。工程名为 top.rebuild.blackbox-tester，安装包名为 top.rebuild.blackbox_tester。无原生库，不申请网络或广泛存储权限。
 
 [下载 Debug APK](../dist/BlackBoxTester-debug.apk)
 
@@ -23,3 +23,7 @@
 ```
 
 这个 Gradle 工程与宿主独立，产物位于 build/outputs/apk/debug/。
+
+## 调试日志
+
+每次测试以按钮编号和名称分组。日志按动作、意图、信息、提示、警告、报错分类，使用设备本地时间。复制全部与屏幕文本一致。选择器返回且验证完成后才结束该条目。测试期间可复制，其他测试和清空操作暂时停用。
