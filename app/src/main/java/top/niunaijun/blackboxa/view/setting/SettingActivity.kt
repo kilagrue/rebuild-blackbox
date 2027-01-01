@@ -25,7 +25,7 @@ class SettingActivity : BaseActivity() {
     }
 
     private fun report(): String {
-        val text = StringBuilder("BlackBox ${BuildConfig.VERSION_NAME} · ${packageName} · API ${Build.VERSION.SDK_INT}\n")
+        val text = StringBuilder("BlackBox ${BuildConfig.VERSION_NAME} (${BuildConfig.BUILD_TYPE}) · ${packageName} · API ${Build.VERSION.SDK_INT}\n")
         text.append(LaunchLog.read())
         if (Build.VERSION.SDK_INT >= 30) {
             try {

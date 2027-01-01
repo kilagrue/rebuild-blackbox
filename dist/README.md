@@ -1,10 +1,11 @@
-# BlackBox 2.4.9 测试安装包
+# BlackBox 2.4.10 测试安装包
 
-这两个 Debug 包包含 release/2.4.9 分支的启动兼容性修改。请根据分身应用的架构选择版本，手机也必须支持该架构。
+这两个 Debug 包包含 release/2.4.10 分支的启动兼容性修改。请根据分身应用的架构选择版本，手机也必须支持该架构。
 
 | 文件 | 应用架构 | 宿主包名 |
 | --- | --- | --- |
 | [BlackBox64-debug.apk](BlackBox64-debug.apk) | arm64-v8a | top.niunaijun.blackboxa64 |
+| [BlackBox64-comparison.apk](BlackBox64-comparison.apk) | arm64-v8a 非调试对照 | top.niunaijun.blackboxa64 |
 | [BlackBox32-debug.apk](BlackBox32-debug.apk) | armeabi-v7a | top.niunaijun.blackboxa32 |
 
 测试签名与上游发行版不同，无法覆盖安装不同签名的同包名应用。卸载会删除分身数据，请先备份或使用独立测试设备。测试包可调试，避免使用敏感账号。
@@ -19,11 +20,11 @@
 ./gradlew :app:assembleBlackBox32Debug :app:assembleBlackBox64Debug
 ```
 
-产物位于 app/build/outputs/apk/。发布到此目录前请用 apksigner verify 检查签名，用 aapt dump badging 检查包名、版本和 ABI。更新后在 dist 执行 `sha256sum BlackBox*-debug.apk > SHA256SUMS`。
+产物位于 app/build/outputs/apk/。发布到此目录前请用 apksigner verify 检查签名，用 aapt dump badging 检查包名、版本和 ABI。更新后在 dist 执行 `sha256sum BlackBox*.apk > SHA256SUMS`。
 
 ## 2.2.0 测试重点
 
-版本代码为 27。请在 Android 13 上测试冷启动、加载原生库、图片文件名和分身用户间的数据隔离，并在 Android 10 上回归测试。
+版本代码为 28。请在 Android 13 上测试冷启动、加载原生库、图片文件名和分身用户间的数据隔离，并在 Android 10 上回归测试。
 
 - 从 2.2.3 起，Pictures 与其他目录一样映射至虚拟磁盘。
 - 外部存储在进程初始化时不可用，分身会使用宿主内部的 blackbox/external 目录。恢复挂载后重启进程可能切回外部目录，两处文件不会自动同步。
@@ -140,3 +141,9 @@ Android 12 及以上直接调用文档提供方时使用宿主 Context 的调用
 ## 2.4.9 清空启动诊断日志
 
 设置 → 其他 → 启动诊断日志 → 清空日志。确认后清空宿主私有启动日志，隐藏此前的 Android 进程退出记录及其原生崩溃摘要，保留已导出的文件。新启动记录会继续写入。使用系统返回键或点击对话框外侧关闭窗口。
+
+## 2.4.10 宿主构建模式对照
+
+使用 `./gradlew :app:assembleBlackBox64Comparison` 生成 64 位非调试对照包。与同版本 64 位 debug 包使用同一包名、测试签名、依赖变体和版本号，两个包会相互覆盖。该构建仍使用测试密钥，不作正式发布。诊断日志首行标明 debug 或 comparison。未修改分身 APK 或系统设置。
+
+Android 13 上已观察到 MT 在 Application 初始化时因 CheckJNI 检查 getApplicationInfo 的调用类型而终止。未确认具体触发条件。备份重要数据后覆盖安装 comparison，清空启动诊断日志，用同一虚拟用户启动同一份应用并记录结果。若仍失败，对照同一 PID 的 Abort message 和栈顶，检查是否仍为相同错误。可用同版本 64 位 debug 覆盖恢复。切勿卸载宿主或清空应用数据。

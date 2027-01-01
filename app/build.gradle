@@ -11,8 +11,8 @@ android {
         applicationId "top.niunaijun.blackboxa"
         minSdkVersion 21
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 27
-        versionName "2.4.9"
+        versionCode 28
+        versionName "2.4.10"
 
         flavorDimensions "BlackBox32"
     }
@@ -65,6 +65,15 @@ android {
             jniDebuggable true
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+
+        // Same signing key, app ID and library variants for a controlled device comparison.
+        comparison {
+            initWith debug
+            matchingFallbacks = ['debug']
+            debuggable false
+            jniDebuggable false
+            signingConfig signingConfigs.debug
         }
 
         release {
