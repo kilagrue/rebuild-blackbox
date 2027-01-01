@@ -102,8 +102,14 @@ public final class AppInstrumentation extends BaseInstrumentationDelegate implem
         HookManager.get().checkEnv(HCallbackProxy.class);
     }
 
+    @Override public void callActivityOnResume(Activity activity) {
+        super.callActivityOnResume(activity);
+        LaunchLog.record("Activity resumed: " + activity.getClass().getName());
+    }
+
     private void checkActivity(Activity activity) {
         LaunchLog.record("callActivityOnCreate: " + activity.getClass().getName());
+        StartupProbe.start(activity);
         Log.d(TAG, "callActivityOnCreate: " + activity.getClass().getName());
         HackAppUtils.enableQQLogOutput(activity.getPackageName(), activity.getClassLoader());
         checkHCallback();
@@ -136,12 +142,14 @@ public final class AppInstrumentation extends BaseInstrumentationDelegate implem
     public void callActivityOnCreate(Activity activity, Bundle icicle, PersistableBundle persistentState) {
         checkActivity(activity);
         super.callActivityOnCreate(activity, icicle, persistentState);
+        LaunchLog.record("Activity created: " + activity.getClass().getName());
     }
 
     @Override
     public void callActivityOnCreate(Activity activity, Bundle icicle) {
         checkActivity(activity);
         super.callActivityOnCreate(activity, icicle);
+        LaunchLog.record("Activity created: " + activity.getClass().getName());
     }
 
     @Override
