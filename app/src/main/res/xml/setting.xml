@@ -18,6 +18,9 @@
 
     <PreferenceCategory app:title="@string/other">
         <Preference app:key="launch_log" app:title="启动诊断日志" app:summary="查看、复制或保存最近的分身启动记录" />
+        <EditTextPreference app:key="native_private_package" app:title="私有目录兼容包名"
+            app:dialogMessage="输入一个完整包名，留空关闭。仅对可信应用启用。"
+            app:summary="指定应用可看到自身私有目录的宿主路径。所有分身用户生效。保存后强行停止黑盒再打开。" />
 
         <Preference
                 android:key="gms_manager"

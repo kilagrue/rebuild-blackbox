@@ -391,6 +391,11 @@ public class BlackBoxCore extends ClientConfiguration {
     }
 
     @Override
+    public boolean useNativePrivatePaths(String packageName) {
+        return mClientConfiguration.useNativePrivatePaths(packageName);
+    }
+
+    @Override
     public boolean isHideRoot() {
         return mClientConfiguration.isHideRoot();
     }

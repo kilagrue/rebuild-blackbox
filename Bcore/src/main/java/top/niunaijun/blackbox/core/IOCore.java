@@ -69,15 +69,15 @@ public class IOCore {
 
     public String logicalPath(String path) {
         VirtualPaths view = paths;
-        return view == null ? path : view.logical(path);
+        return view == null ? path : view.present(path);
     }
 
     public void presentDataDirs(ApplicationInfo info) {
         VirtualPaths view = paths;
         if (view == null || info == null || !view.packageName.equals(info.packageName)) return;
-        info.dataDir = view.logical(info.dataDir);
+        info.dataDir = view.present(info.dataDir);
         if (Build.VERSION.SDK_INT >= 24) {
-            info.deviceProtectedDataDir = view.logical(info.deviceProtectedDataDir);
+            info.deviceProtectedDataDir = view.present(info.deviceProtectedDataDir);
             if (BRApplicationInfoN.get(info)._check_credentialProtectedDataDir() != null)
                 BRApplicationInfoN.get(info)._set_credentialProtectedDataDir(info.dataDir);
             if (BRApplicationInfoN.get(info)._check_credentialEncryptedDataDir() != null)
@@ -125,8 +125,10 @@ public class IOCore {
         try {
             ApplicationInfo info = context.getApplicationInfo();
             String external = BEnvironment.getExternalUserDir(BActivityThread.getUserId()).getAbsolutePath();
+            boolean compat = BlackBoxCore.get().useNativePrivatePaths(packageName);
+            LaunchLog.record("Bind: native private paths=" + compat);
             view = new VirtualPaths(BlackBoxCore.getHostUserId(), packageName, external, info.dataDir,
-                    Build.VERSION.SDK_INT >= 24 ? info.deviceProtectedDataDir : null, info.nativeLibraryDir);
+                    Build.VERSION.SDK_INT >= 24 ? info.deviceProtectedDataDir : null, info.nativeLibraryDir, compat);
             view.addRules(rule);
             File downloads = new File(external, "Download");
             if (!downloads.isDirectory() && !downloads.mkdirs() && !downloads.isDirectory()) {

@@ -11,8 +11,8 @@ android {
         applicationId "top.niunaijun.blackboxa"
         minSdkVersion 21
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 32
-        versionName "2.4.14"
+        versionCode 33
+        versionName "2.4.15"
 
         flavorDimensions "BlackBox32"
     }

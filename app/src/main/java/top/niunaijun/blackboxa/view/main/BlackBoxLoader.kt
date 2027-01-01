@@ -103,6 +103,11 @@ class BlackBoxLoader {
                 return context.packageName
             }
 
+            override fun useNativePrivatePaths(packageName: String): Boolean {
+                val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
+                return packageName == prefs.getString("native_private_package", "")?.trim()
+            }
+
             override fun isHideRoot(): Boolean {
                 return mHideRoot
             }

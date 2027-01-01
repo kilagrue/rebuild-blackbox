@@ -15,7 +15,14 @@ public final class VirtualPaths {
         return "/storage/emulated/" + androidUser;
     }
 
+    private final boolean nativePrivatePaths;
+
     public VirtualPaths(int androidUser, String pkg, String disk, String ce, String de, String libs) {
+        this(androidUser, pkg, disk, ce, de, libs, false);
+    }
+
+    public VirtualPaths(int androidUser, String pkg, String disk, String ce, String de, String libs, boolean nativePrivatePaths) {
+        this.nativePrivatePaths = nativePrivatePaths;
         packageName = pkg;
         external = externalRoot(androidUser);
         data = "/data/user/" + androidUser + "/" + pkg;
@@ -113,6 +120,14 @@ public final class VirtualPaths {
                 return visible ? path : e.getValue() + path.substring(e.getKey().length());
         }
         return input;
+    }
+
+    // Keep logical() strict for internal policy checks, even in compatibility mode.
+    public String present(String input) {
+        String visible = logical(input);
+        if (nativePrivatePaths && visible != null && (under(visible, data) || under(visible, device)))
+            return backing(visible);
+        return visible;
     }
 
     public String logical(String path) { return convert(path, true); }

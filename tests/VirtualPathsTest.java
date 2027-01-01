@@ -24,6 +24,18 @@ public class VirtualPathsTest {
         String ce = "/data/user/10/host/blackbox/data/user/3/org.sample";
         String de = ce.replace("/user/3/", "/user_de/3/");
         VirtualPaths v = new VirtualPaths(10, "org.sample", disk, ce, de, "/data/app/sample/lib");
+        VirtualPaths compat = new VirtualPaths(10, "org.sample", disk, ce, de, "/data/app/sample/lib", true);
+        check(v.data, v.present(ce));
+        check(ce + "/app_webview", compat.present(ce + "/app_webview"));
+        check(de, compat.present(de));
+        check(v.data, compat.logical(ce));
+        check(ce, compat.backing(v.data));
+        check(v.external + "/Download", compat.present(disk + "/Download"));
+        if (compat.present(null) != null) throw new AssertionError();
+        try {
+            compat.present(ce.replace("/user/3/", "/user/4/"));
+            throw new AssertionError("cross-user path");
+        } catch (SecurityException expected) {}
         for (String alias : new String[]{"/sdcard", "/mnt/sdcard", "/storage/self/primary",
                 "/storage/emulated/legacy", "/storage/emulated/10"}) {
             String target = v.backing(alias + "/Download/./a/../测试.txt");

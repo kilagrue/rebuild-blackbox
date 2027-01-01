@@ -12,6 +12,8 @@ import java.io.File;
  */
 public abstract class ClientConfiguration {
 
+    public boolean useNativePrivatePaths(String packageName) { return false; }
+
     public boolean isHideRoot() {
         return false;
     }
