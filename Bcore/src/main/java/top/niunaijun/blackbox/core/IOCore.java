@@ -75,9 +75,9 @@ public class IOCore {
     public void presentDataDirs(ApplicationInfo info) {
         VirtualPaths view = paths;
         if (view == null || info == null || !view.packageName.equals(info.packageName)) return;
-        info.dataDir = view.present(info.dataDir);
+        info.dataDir = view.present(info.dataDir, VirtualPaths.Mode.INFO);
         if (Build.VERSION.SDK_INT >= 24) {
-            info.deviceProtectedDataDir = view.present(info.deviceProtectedDataDir);
+            info.deviceProtectedDataDir = view.present(info.deviceProtectedDataDir, VirtualPaths.Mode.INFO);
             if (BRApplicationInfoN.get(info)._check_credentialProtectedDataDir() != null)
                 BRApplicationInfoN.get(info)._set_credentialProtectedDataDir(info.dataDir);
             if (BRApplicationInfoN.get(info)._check_credentialEncryptedDataDir() != null)
@@ -125,7 +125,7 @@ public class IOCore {
         try {
             ApplicationInfo info = context.getApplicationInfo();
             String external = BEnvironment.getExternalUserDir(BActivityThread.getUserId()).getAbsolutePath();
-            boolean compat = BlackBoxCore.get().useNativePrivatePaths(packageName);
+            VirtualPaths.Mode compat = VirtualPaths.Mode.parse(BlackBoxCore.get().privatePathMode(packageName));
             LaunchLog.record("Bind: native private paths=" + compat);
             view = new VirtualPaths(BlackBoxCore.getHostUserId(), packageName, external, info.dataDir,
                     Build.VERSION.SDK_INT >= 24 ? info.deviceProtectedDataDir : null, info.nativeLibraryDir, compat);

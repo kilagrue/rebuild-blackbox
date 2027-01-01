@@ -55,6 +55,8 @@ public class ContextCompat {
                 String dir = android.os.Build.VERSION.SDK_INT >= 24 && context.isDeviceProtectedStorage()
                         ? view.device : view.data;
                 File backing = new File(view.backing(dir));
+                if (view.mode == VirtualPaths.Mode.CACHE)
+                    BRContextImpl.get(context)._set_mCacheDir(new File(backing, "cache"));
                 BRContextImpl.get(context)._set_mDatabasesDir(new File(backing, "databases"));
                 BRContextImpl.get(context)._set_mCodeCacheDir(new File(backing, "code_cache"));
             }

@@ -1,0 +1,20 @@
+<resources>
+    <string-array name="private_modes">
+        <item>完整兼容（2.4.15）</item>
+        <item>仅 WebView 数据目录规范化</item>
+        <item>仅缓存目录（cache）</item>
+        <item>仅私有路径规范化</item>
+        <item>仅 Context 数据目录</item>
+        <item>仅 ApplicationInfo 数据目录</item>
+        <item>关闭兼容</item>
+    </string-array>
+    <string-array name="private_mode_values" translatable="false">
+        <item>ALL</item>
+        <item>WEB_CANONICAL</item>
+        <item>CACHE</item>
+        <item>CANONICAL</item>
+        <item>CONTEXT</item>
+        <item>INFO</item>
+        <item>OFF</item>
+    </string-array>
+</resources>

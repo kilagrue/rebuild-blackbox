@@ -391,8 +391,8 @@ public class BlackBoxCore extends ClientConfiguration {
     }
 
     @Override
-    public boolean useNativePrivatePaths(String packageName) {
-        return mClientConfiguration.useNativePrivatePaths(packageName);
+    public String privatePathMode(String packageName) {
+        return mClientConfiguration.privatePathMode(packageName);
     }
 
     @Override

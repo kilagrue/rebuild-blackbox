@@ -15,14 +15,26 @@ public final class VirtualPaths {
         return "/storage/emulated/" + androidUser;
     }
 
-    private final boolean nativePrivatePaths;
+    public enum Mode {
+        OFF, ALL, INFO, CONTEXT, CACHE, WEB_CANONICAL, CANONICAL;
+
+        public static Mode parse(String value) {
+            for (Mode mode : values()) if (mode.name().equals(value)) return mode;
+            return OFF;
+        }
+    }
+    public final Mode mode;
 
     public VirtualPaths(int androidUser, String pkg, String disk, String ce, String de, String libs) {
         this(androidUser, pkg, disk, ce, de, libs, false);
     }
 
     public VirtualPaths(int androidUser, String pkg, String disk, String ce, String de, String libs, boolean nativePrivatePaths) {
-        this.nativePrivatePaths = nativePrivatePaths;
+        this(androidUser, pkg, disk, ce, de, libs, nativePrivatePaths ? Mode.ALL : Mode.OFF);
+    }
+
+    public VirtualPaths(int androidUser, String pkg, String disk, String ce, String de, String libs, Mode mode) {
+        this.mode = mode;
         packageName = pkg;
         external = externalRoot(androidUser);
         data = "/data/user/" + androidUser + "/" + pkg;
@@ -124,9 +136,19 @@ public final class VirtualPaths {
 
     // Keep logical() strict for internal policy checks, even in compatibility mode.
     public String present(String input) {
+        return present(input, Mode.CANONICAL);
+    }
+
+    public String present(String input, Mode channel) {
         String visible = logical(input);
-        if (nativePrivatePaths && visible != null && (under(visible, data) || under(visible, device)))
-            return backing(visible);
+        if (visible == null || mode == Mode.OFF) return visible;
+        String root = under(visible, data) ? data : under(visible, device) ? device : null;
+        if (root == null) return visible;
+        if (mode == Mode.ALL || mode == channel) return backing(visible);
+        if (channel == Mode.CANONICAL && mode == Mode.WEB_CANONICAL) {
+            String web = root + "/app_webview";
+            if (under(visible, web) || visible.startsWith(web + "_")) return backing(visible);
+        }
         return visible;
     }
 

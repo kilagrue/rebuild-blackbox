@@ -1,5 +1,6 @@
 import top.niunaijun.blackbox.storage.VirtualPaths;
 import java.nio.file.Files;
+import top.niunaijun.blackbox.storage.VirtualPaths.Mode;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 
@@ -36,6 +37,21 @@ public class VirtualPathsTest {
             compat.present(ce.replace("/user/3/", "/user/4/"));
             throw new AssertionError("cross-user path");
         } catch (SecurityException expected) {}
+        if (Mode.parse("unknown") != Mode.OFF || Mode.parse(null) != Mode.OFF) throw new AssertionError();
+        for (Mode mode : Mode.values()) {
+            VirtualPaths probe = new VirtualPaths(10, "org.sample", disk, ce, de, null, mode);
+            boolean all = mode == Mode.ALL;
+            boolean canonical = all || mode == Mode.CANONICAL;
+            check(all || mode == Mode.INFO ? ce : v.data, probe.present(ce, Mode.INFO));
+            check(all || mode == Mode.CONTEXT ? de : v.device, probe.present(de, Mode.CONTEXT));
+            check(canonical ? ce : v.data, probe.present(ce));
+            for (String suffix : new String[]{"/app_webview", "/app_webview_3:org.sample:main/Default"}) {
+                check((canonical || mode == Mode.WEB_CANONICAL ? ce : v.data) + suffix, probe.present(ce + suffix));
+            }
+            check((canonical ? ce : v.data) + "/app_webviewX", probe.present(ce + "/app_webviewX"));
+            check(v.external + "/Download", probe.present(disk + "/Download"));
+            rejected(probe, ce.replace("/user/3/", "/user/4/"));
+        }
         for (String alias : new String[]{"/sdcard", "/mnt/sdcard", "/storage/self/primary",
                 "/storage/emulated/legacy", "/storage/emulated/10"}) {
             String target = v.backing(alias + "/Download/./a/../测试.txt");

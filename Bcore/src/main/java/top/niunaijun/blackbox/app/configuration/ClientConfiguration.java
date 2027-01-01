@@ -12,7 +12,7 @@ import java.io.File;
  */
 public abstract class ClientConfiguration {
 
-    public boolean useNativePrivatePaths(String packageName) { return false; }
+    public String privatePathMode(String packageName) { return "OFF"; }
 
     public boolean isHideRoot() {
         return false;
