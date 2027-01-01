@@ -122,6 +122,9 @@ public class IActivityManagerProxy extends ClassInvocationStub {
                     args[1] = BlackBoxCore.getHostPkg();
                 }
 
+                if (auth.equals(BlackBoxCore.getHostPkg() + ".blackbox.imports")) {
+                    return method.invoke(who, args);
+                }
                 if (auth.equals("settings") || auth.equals("media") || auth.equals("telephony")) {
                     content = method.invoke(who, args);
                     ContentProviderDelegate.update(content, (String) auth);

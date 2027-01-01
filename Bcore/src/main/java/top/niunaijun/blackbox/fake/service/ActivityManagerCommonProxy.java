@@ -12,6 +12,7 @@ import java.lang.reflect.Method;
 
 import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.utils.FilePicker;
+import top.niunaijun.blackbox.storage.ImportActivity;
 import top.niunaijun.blackbox.app.BActivityThread;
 import top.niunaijun.blackbox.fake.hook.MethodHook;
 import top.niunaijun.blackbox.fake.hook.ProxyMethod;
@@ -44,7 +45,15 @@ public class ActivityManagerCommonProxy {
             // A picker MIME filter can itself be the APK MIME type.
             if (FilePicker.matches(intent)) {
                 args[1] = BlackBoxCore.getHostPkg();
-                if (BuildCompat.isR() && args[3] == intent) args[2] = null;
+                int index = BuildCompat.isR() ? 3 : 2;
+                if (index == 3 && args[index] == intent) args[2] = null;
+                if (args[index] == intent && StartActivityCompat.getRequestCode(args) >= 0) {
+                    Intent bridge = ImportActivity.wrap(intent, BActivityThread.getUserId());
+                    if (bridge != null) {
+                        args[index] = bridge;
+                        args[index + 1] = null;
+                    }
+                }
                 return method.invoke(who, args);
             }
             MethodParameterUtils.replaceFirstAppPkg(args);

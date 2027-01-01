@@ -110,10 +110,14 @@ public class IOCore {
             // Use the same root as BStorageManagerService, even before the
             // guest has created its external cache.
             String external = BEnvironment.getExternalUserDir(BActivityThread.getUserId()).getAbsolutePath();
+            File downloads = new File(external, "Download");
+            if (!downloads.isDirectory() && !downloads.mkdirs() && !downloads.isDirectory()) {
+                android.util.Log.w(TAG, "Cannot create virtual Download directory");
+            }
             blackRule.add(BEnvironment.getVirtualRoot().getAbsolutePath());
             blackRule.add(BEnvironment.getExternalVirtualRoot().getAbsolutePath());
             for (String alias : new String[]{"/sdcard", "/mnt/sdcard",
-                    "/storage/self/primary", "/storage/emulated/" + systemUserId}) {
+                    "/storage/self/primary", "/storage/emulated/legacy", "/storage/emulated/" + systemUserId}) {
                 rule.put(alias, external);
                 blackRule.add(alias + "/Pictures");
             }

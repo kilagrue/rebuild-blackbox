@@ -1,4 +1,4 @@
-# BlackBox 2.2.1 测试安装包
+# BlackBox 2.2.2 测试安装包
 
 这两个 Debug 包包含 release/2.2.0 分支的启动兼容性修改。请根据分身应用的架构选择版本，手机也必须支持该架构。
 
@@ -23,7 +23,7 @@
 
 ## 2.2.0 测试重点
 
-版本代码为 14。请在 Android 13 上测试冷启动、加载原生库、图片文件名和分身用户间的数据隔离，并在 Android 10 上回归测试。
+版本代码为 15。请在 Android 13 上测试冷启动、加载原生库、图片文件名和分身用户间的数据隔离，并在 Android 10 上回归测试。
 
 - Pictures 沿用原有排除策略，保留完整路径。能否访问共享图片仍由系统权限决定。
 - 外部存储在进程初始化时不可用，分身会使用宿主内部的 blackbox/external 目录。恢复挂载后重启进程可能切回外部目录，两处文件不会自动同步。
@@ -50,3 +50,12 @@ java -cp build/path-tests PathMappingTest
 | 正常分享文本、直接安装 APK | 保留原有流程 |
 
 系统拒绝启动或找不到选择器时，对应的启动请求会返回取消。诊断日志标签为 BlackBoxPicker。以上为真机测试步骤，尚未完成设备验证。
+
+## 2.2.2 虚拟下载和文档导入
+
+- 分身启动时尝试创建当前虚拟用户的 Download。直接文件访问请测试 Environment 返回的目录和 /sdcard/Download 两种写法。MediaStore、系统下载服务及直接原生系统调用不保证经过路径映射。
+- GET_CONTENT 使用系统 OPEN_DOCUMENT。文件、多选和目录均复制到虚拟磁盘 Download/Imports/随机目录/原名。导入后同一虚拟用户的其他应用也可能读取副本。原件的修改不会同步，卸载单个分身不会自动清空公共下载目录。
+- 目录需要确认。单次最多 512 MiB、2048 个条目、深度 32。超限或读取失败时取消，尝试清理本次副本。不要在复制中途关闭宿主。
+- 结果保留 Android 文档 URI 约定。使用 ContentResolver.openInputStream 或 DocumentFile.fromTreeUri 访问副本。文件可查询 _data，结果 Intent 的 blackbox.virtualPaths 字符串列表提供映射路径。不要直接将 Uri.getPath() 当作文件路径。
+- 目录内支持列出、打开、创建文件及子目录。未实现文档删除、重命名、与原目录同步或自动接管 CREATE_DOCUMENT 导出。
+- 真机检查时用无敏感信息的小文件和嵌套目录，验证导入、断开原件、读取副本、写入副本、原件保持不变、取消及其他虚拟用户无同名副本。故障日志标签为 BlackBoxImport、IOCore。
