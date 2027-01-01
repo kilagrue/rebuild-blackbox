@@ -3,8 +3,8 @@ package top.niunaijun.blackbox.core;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
-import android.content.pm.PackageManager;
 import android.os.Build;
+import top.niunaijun.blackbox.storage.VirtualPaths;
 import android.os.Process;
 import android.text.TextUtils;
 
@@ -62,8 +62,29 @@ public class IOCore {
         if (!TextUtils.isEmpty(path)) sBlackTree.add(path);
     }
 
+    private volatile VirtualPaths paths;
+
+    public VirtualPaths paths() { return paths; }
+
+    public String logicalPath(String path) {
+        VirtualPaths view = paths;
+        return view == null ? path : view.logical(path);
+    }
+
+    public void presentDataDirs(ApplicationInfo info) {
+        VirtualPaths view = paths;
+        if (view == null || info == null || !view.packageName.equals(info.packageName)) return;
+        info.dataDir = view.logical(info.dataDir);
+        if (Build.VERSION.SDK_INT >= 24)
+            info.deviceProtectedDataDir = view.logical(info.deviceProtectedDataDir);
+    }
+
     public String redirectPath(String path) {
-        return redirectPath(path, mRedirectMap);
+        VirtualPaths view = paths;
+        if (view == null || TextUtils.isEmpty(path)) return redirectPath(path, mRedirectMap);
+        if (sBlackTree.search(path) != null) return path;
+        String target = view.backing(path);
+        return target.equals(path) ? redirectPath(path, mRedirectMap) : target;
     }
 
     public File redirectPath(File path) {
@@ -93,39 +114,25 @@ public class IOCore {
         Set<String> blackRule = new HashSet<>();
         String packageName = context.getPackageName();
 
+        VirtualPaths view;
         try {
-            ApplicationInfo packageInfo = BlackBoxCore.getBPackageManager().getApplicationInfo(packageName, PackageManager.GET_META_DATA, BActivityThread.getUserId());
-            int systemUserId = BlackBoxCore.getHostUserId();
-            rule.put(String.format("/data/data/%s/lib", packageName), packageInfo.nativeLibraryDir);
-            rule.put("/data/user/" + systemUserId + "/" + packageName + "/lib", packageInfo.nativeLibraryDir);
-
-            rule.put(String.format("/data/data/%s", packageName), packageInfo.dataDir);
-            rule.put("/data/user/" + systemUserId + "/" + packageName, packageInfo.dataDir);
-
-            if (Build.VERSION.SDK_INT >= 24) {
-                rule.put("/data/user_de/" + systemUserId + "/" + packageName,
-                        packageInfo.deviceProtectedDataDir);
-            }
-
-            // Use the same root as BStorageManagerService, even before the
-            // guest has created its external cache.
+            ApplicationInfo info = context.getApplicationInfo();
             String external = BEnvironment.getExternalUserDir(BActivityThread.getUserId()).getAbsolutePath();
+            view = new VirtualPaths(BlackBoxCore.getHostUserId(), packageName, external, info.dataDir,
+                    Build.VERSION.SDK_INT >= 24 ? info.deviceProtectedDataDir : null, info.nativeLibraryDir);
+            view.addRules(rule);
             File downloads = new File(external, "Download");
             if (!downloads.isDirectory() && !downloads.mkdirs() && !downloads.isDirectory()) {
                 android.util.Log.w(TAG, "Cannot create virtual Download directory");
             }
             blackRule.add(BEnvironment.getVirtualRoot().getAbsolutePath());
             blackRule.add(BEnvironment.getExternalVirtualRoot().getAbsolutePath());
-            for (String alias : new String[]{"/sdcard", "/mnt/sdcard",
-                    "/storage/self/primary", "/storage/emulated/legacy", "/storage/emulated/" + systemUserId}) {
-                rule.put(alias, external);
-            }
             if (BlackBoxCore.get().isHideRoot()) {
                 hideRoot(rule);
             }
             proc(rule);
         } catch (Exception e) {
-            e.printStackTrace();
+            throw new IllegalStateException("Cannot prepare virtual storage", e);
         }
         for (String key : rule.keySet()) {
             get().addRedirect(key, rule.get(key));
@@ -134,6 +141,7 @@ public class IOCore {
             get().addBlackRedirect(s);
         }
         NativeCore.enableIO();
+        paths = view;
     }
 
     private void hideRoot(Map<String, String> rule) {

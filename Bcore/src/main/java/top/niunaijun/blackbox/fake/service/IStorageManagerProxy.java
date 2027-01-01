@@ -1,6 +1,10 @@
 package top.niunaijun.blackbox.fake.service;
 
 import android.os.IInterface;
+import java.io.File;
+import black.android.os.storage.BRStorageVolume;
+import top.niunaijun.blackbox.core.IOCore;
+import top.niunaijun.blackbox.storage.VirtualPaths;
 import android.os.storage.StorageVolume;
 
 import java.lang.reflect.Method;
@@ -50,6 +54,19 @@ public class IStorageManagerProxy extends BinderInvocationStub {
         return false;
     }
 
+    // Change only the guest's parcelled copy, after IO routing is installed.
+    private static StorageVolume[] present(StorageVolume[] volumes) {
+        VirtualPaths view = IOCore.get().paths();
+        if (view != null && volumes != null) {
+            File logical = new File(view.external);
+            for (StorageVolume volume : volumes) {
+                BRStorageVolume.get(volume)._set_mPath(logical);
+                if (BuildCompat.isPie()) BRStorageVolume.get(volume)._set_mInternalPath(logical);
+            }
+        }
+        return volumes;
+    }
+
     @ProxyMethod("getVolumeList")
     public static class GetVolumeList extends MethodHook {
         @Override
@@ -57,9 +74,9 @@ public class IStorageManagerProxy extends BinderInvocationStub {
             if (args == null) {
                 StorageVolume[] volumeList = BlackBoxCore.getBStorageManager().getVolumeList(BActivityThread.getBUid(), null, 0, BActivityThread.getUserId());
                 if (volumeList == null) {
-                    return method.invoke(who, args);
+                    return present((StorageVolume[]) method.invoke(who, args));
                 }
-                return volumeList;
+                return present(volumeList);
             }
             try {
                 int uid = (int) args[0];
@@ -67,11 +84,11 @@ public class IStorageManagerProxy extends BinderInvocationStub {
                 int flags = (int) args[2];
                 StorageVolume[] volumeList = BlackBoxCore.getBStorageManager().getVolumeList(uid, packageName, flags, BActivityThread.getUserId());
                 if (volumeList == null) {
-                    return method.invoke(who, args);
+                    return present((StorageVolume[]) method.invoke(who, args));
                 }
-                return volumeList;
+                return present(volumeList);
             } catch (Throwable t) {
-                return method.invoke(who, args);
+                return present((StorageVolume[]) method.invoke(who, args));
             }
         }
     }
@@ -80,6 +97,18 @@ public class IStorageManagerProxy extends BinderInvocationStub {
     public static class mkdirs extends MethodHook {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            VirtualPaths view = IOCore.get().paths();
+            if (view != null && args != null && args.length >= 2 && args[1] instanceof String) {
+                String path = (String) args[1];
+                String target = view.backing(path);
+                if (!path.equals(target)) {
+                    File dir = new File(target);
+                    if (!dir.isDirectory() && !dir.mkdirs() && !dir.isDirectory()) {
+                        if (method.getReturnType() == int.class) return -1;
+                        throw new IllegalStateException("Cannot create virtual directory");
+                    }
+                }
+            }
             return 0;
         }
     }

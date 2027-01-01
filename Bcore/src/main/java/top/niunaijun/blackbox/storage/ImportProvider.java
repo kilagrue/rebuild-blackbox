@@ -29,7 +29,7 @@ public final class ImportProvider extends DocumentsProvider {
     static String mapped(File file, int user) {
         try {
             String relative = MirrorPath.relative(BEnvironment.getExternalUserDir(user), file);
-            return "/storage/emulated/" + BlackBoxCore.getHostUserId() + "/" + relative;
+            return VirtualPaths.externalRoot(BlackBoxCore.getHostUserId()) + "/" + relative;
         } catch (IOException e) { return null; }
     }
 

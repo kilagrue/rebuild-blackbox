@@ -350,6 +350,14 @@ public class BActivityThread extends IBActivityThread.Stub {
         Log.d(TAG, "Bind: initialize native runtime");
         NativeCore.init(Build.VERSION.SDK_INT);
         IOCore.get().enableRedirect(packageContext);
+        IOCore.get().presentDataDirs(applicationInfo);
+        BRLoadedApk.get(loadedApk)._set_mDataDir(applicationInfo.dataDir);
+        BRLoadedApk.get(loadedApk)._set_mDataDirFile(new File(applicationInfo.dataDir));
+        if (Build.VERSION.SDK_INT >= 24) {
+            BRLoadedApk.get(loadedApk)._set_mCredentialProtectedDataDirFile(new File(applicationInfo.dataDir));
+            if (applicationInfo.deviceProtectedDataDir != null)
+                BRLoadedApk.get(loadedApk)._set_mDeviceProtectedDataDirFile(new File(applicationInfo.deviceProtectedDataDir));
+        }
 
         AppBindData bindData = new AppBindData();
         bindData.appInfo = applicationInfo;

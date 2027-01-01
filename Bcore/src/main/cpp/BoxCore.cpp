@@ -17,6 +17,7 @@ struct {
     JavaVM *vm;
     jclass NativeCoreClass;
     jmethodID getCallingUidId;
+    jmethodID logicalPath;
     jmethodID redirectPathString;
     jmethodID redirectPathFile;
     jmethodID loadEmptyDex;
@@ -42,6 +43,10 @@ JNIEnv *ensureEnvCreated() {
 int BoxCore::getCallingUid(JNIEnv *env, int orig) {
     env = ensureEnvCreated();
     return env->CallStaticIntMethod(VMEnv.NativeCoreClass, VMEnv.getCallingUidId, orig);
+}
+
+jstring BoxCore::logicalPath(JNIEnv *env, jstring path) {
+    return (jstring) env->CallStaticObjectMethod(VMEnv.NativeCoreClass, VMEnv.logicalPath, path);
 }
 
 jstring BoxCore::redirectPathString(JNIEnv *env, jstring path) {
@@ -85,6 +90,8 @@ void init(JNIEnv *env, jobject clazz, jint api_level) {
     VMEnv.api_level = api_level;
     VMEnv.NativeCoreClass = (jclass) env->NewGlobalRef(env->FindClass(VMCORE_CLASS));
     VMEnv.getCallingUidId = env->GetStaticMethodID(VMEnv.NativeCoreClass, "getCallingUid", "(I)I");
+    VMEnv.logicalPath = env->GetStaticMethodID(VMEnv.NativeCoreClass, "logicalPath",
+                                                "(Ljava/lang/String;)Ljava/lang/String;");
     VMEnv.redirectPathString = env->GetStaticMethodID(VMEnv.NativeCoreClass, "redirectPath",
                                                       "(Ljava/lang/String;)Ljava/lang/String;");
     VMEnv.redirectPathFile = env->GetStaticMethodID(VMEnv.NativeCoreClass, "redirectPath",

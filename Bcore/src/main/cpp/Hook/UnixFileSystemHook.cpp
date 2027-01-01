@@ -3,6 +3,7 @@
 //
 
 #include <IO.h>
+#include <BoxCore.h>
 #include "UnixFileSystemHook.h"
 #import "JniHook/JniHook.h"
 #include "BaseHook.h"
@@ -14,7 +15,10 @@
  */
 HOOK_JNI(jstring, canonicalize0, JNIEnv *env, jobject obj, jstring path) {
     jstring redirect = IO::redirectPath(env, path);
-    return orig_canonicalize0(env, obj, redirect);
+    if (env->ExceptionCheck() || !redirect) return nullptr;
+    jstring canonical = orig_canonicalize0(env, obj, redirect);
+    if (env->ExceptionCheck() || !canonical) return nullptr;
+    return BoxCore::logicalPath(env, canonical);
 }
 
 /*
@@ -24,6 +28,7 @@ HOOK_JNI(jstring, canonicalize0, JNIEnv *env, jobject obj, jstring path) {
  */
 HOOK_JNI(jint, getBooleanAttributes0, JNIEnv *env, jobject obj, jstring abspath) {
     jstring redirect = IO::redirectPath(env, abspath);
+    if (env->ExceptionCheck() || !redirect) return 0;
     return orig_getBooleanAttributes0(env, obj, redirect);
 }
 
@@ -34,6 +39,7 @@ HOOK_JNI(jint, getBooleanAttributes0, JNIEnv *env, jobject obj, jstring abspath)
  */
 HOOK_JNI(jlong, getLastModifiedTime0, JNIEnv *env, jobject obj, jobject path) {
     jobject redirect = IO::redirectPath(env, path);
+    if (env->ExceptionCheck() || !redirect) return 0;
     return orig_getLastModifiedTime0(env, obj, redirect);
 }
 
@@ -45,6 +51,7 @@ HOOK_JNI(jlong, getLastModifiedTime0, JNIEnv *env, jobject obj, jobject path) {
 HOOK_JNI(jboolean, setPermission0, JNIEnv *env, jobject obj, jobject file, jint access,
          jboolean enable, jboolean owneronly) {
     jobject redirect = IO::redirectPath(env, file);
+    if (env->ExceptionCheck() || !redirect) return 0;
     return orig_setPermission0(env, obj, redirect, access, enable, owneronly);
 }
 
@@ -55,6 +62,7 @@ HOOK_JNI(jboolean, setPermission0, JNIEnv *env, jobject obj, jobject file, jint 
  */
 HOOK_JNI(jboolean, createFileExclusively0, JNIEnv *env, jobject obj, jstring path) {
     jstring redirect = IO::redirectPath(env, path);
+    if (env->ExceptionCheck() || !redirect) return 0;
     return orig_createFileExclusively0(env, obj, redirect);
 }
 
@@ -65,6 +73,7 @@ HOOK_JNI(jboolean, createFileExclusively0, JNIEnv *env, jobject obj, jstring pat
  */
 HOOK_JNI(jobjectArray, list0, JNIEnv *env, jobject obj, jobject file) {
     jobject redirect = IO::redirectPath(env, file);
+    if (env->ExceptionCheck() || !redirect) return 0;
     return orig_list0(env, obj, redirect);
 }
 
@@ -75,6 +84,7 @@ HOOK_JNI(jobjectArray, list0, JNIEnv *env, jobject obj, jobject file) {
  */
 HOOK_JNI(jboolean, createDirectory0, JNIEnv *env, jobject obj, jobject path) {
     jobject redirect = IO::redirectPath(env, path);
+    if (env->ExceptionCheck() || !redirect) return 0;
     return orig_createDirectory0(env, obj, redirect);
 }
 
@@ -85,6 +95,7 @@ HOOK_JNI(jboolean, createDirectory0, JNIEnv *env, jobject obj, jobject path) {
  */
 HOOK_JNI(jboolean, setLastModifiedTime0, JNIEnv *env, jobject obj, jobject file, jobject time) {
     jobject redirect = IO::redirectPath(env, file);
+    if (env->ExceptionCheck() || !redirect) return 0;
     return orig_setLastModifiedTime0(env, obj, redirect, time);
 }
 
@@ -95,6 +106,7 @@ HOOK_JNI(jboolean, setLastModifiedTime0, JNIEnv *env, jobject obj, jobject file,
  */
 HOOK_JNI(jboolean, setReadOnly0, JNIEnv *env, jobject obj, jobject file) {
     jobject redirect = IO::redirectPath(env, file);
+    if (env->ExceptionCheck() || !redirect) return 0;
     return orig_setReadOnly0(env, obj, redirect);
 }
 
@@ -103,8 +115,9 @@ HOOK_JNI(jboolean, setReadOnly0, JNIEnv *env, jobject obj, jobject file) {
  * Method:    getSpace0
  * Signature: (Ljava/io/File;I)J
  */
-HOOK_JNI(jboolean, getSpace0, JNIEnv *env, jobject obj, jobject file, jint t) {
+HOOK_JNI(jlong, getSpace0, JNIEnv *env, jobject obj, jobject file, jint t) {
     jobject redirect = IO::redirectPath(env, file);
+    if (env->ExceptionCheck() || !redirect) return 0;
     return orig_getSpace0(env, obj, redirect, t);
 }
 

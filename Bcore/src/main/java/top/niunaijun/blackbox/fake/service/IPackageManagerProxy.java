@@ -19,6 +19,7 @@ import black.android.app.BRActivityThread;
 import black.android.app.BRContextImpl;
 import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.utils.FilePicker;
+import top.niunaijun.blackbox.core.IOCore;
 import top.niunaijun.blackbox.app.BActivityThread;
 import top.niunaijun.blackbox.core.env.AppSystemEnv;
 import top.niunaijun.blackbox.fake.hook.BinderInvocationStub;
@@ -138,6 +139,7 @@ public class IPackageManagerProxy extends BinderInvocationStub {
 //            }
             PackageInfo packageInfo = BlackBoxCore.getBPackageManager().getPackageInfo(packageName, flag, BActivityThread.getUserId());
             if (packageInfo != null) {
+                IOCore.get().presentDataDirs(packageInfo.applicationInfo);
                 return packageInfo;
             }
             if (AppSystemEnv.isOpenPackage(packageName)) {
@@ -254,6 +256,7 @@ public class IPackageManagerProxy extends BinderInvocationStub {
 //            }
             ApplicationInfo applicationInfo = BlackBoxCore.getBPackageManager().getApplicationInfo(packageName, flags, BActivityThread.getUserId());
             if (applicationInfo != null) {
+                IOCore.get().presentDataDirs(applicationInfo);
                 return applicationInfo;
             }
             if (AppSystemEnv.isOpenPackage(packageName)) {

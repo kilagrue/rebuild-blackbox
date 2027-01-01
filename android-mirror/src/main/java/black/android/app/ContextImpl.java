@@ -12,6 +12,12 @@ import top.niunaijun.blackreflection.annotation.BStaticMethod;
 @BClassName("android.app.ContextImpl")
 public interface ContextImpl {
     @BField
+    java.io.File mDatabasesDir();
+
+    @BField
+    java.io.File mCodeCacheDir();
+
+    @BField
     String mBasePackageName();
 
     @BField

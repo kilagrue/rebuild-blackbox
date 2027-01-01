@@ -1,6 +1,9 @@
 package top.niunaijun.blackbox.utils.compat;
 
 import android.content.Context;
+import java.io.File;
+import top.niunaijun.blackbox.core.IOCore;
+import top.niunaijun.blackbox.storage.VirtualPaths;
 import android.content.ContextWrapper;
 
 import black.android.app.BRContextImpl;
@@ -44,6 +47,15 @@ public class ContextCompat {
                 if (deep >= 10) {
                     return;
                 }
+            }
+            // Framework SQLite and ART can open paths directly in native code.
+            VirtualPaths view = IOCore.get().paths();
+            if (view != null && view.packageName.equals(context.getPackageName())) {
+                String dir = android.os.Build.VERSION.SDK_INT >= 24 && context.isDeviceProtectedStorage()
+                        ? view.device : view.data;
+                File backing = new File(view.backing(dir));
+                BRContextImpl.get(context)._set_mDatabasesDir(new File(backing, "databases"));
+                BRContextImpl.get(context)._set_mCodeCacheDir(new File(backing, "code_cache"));
             }
             BRContextImpl.get(context)._set_mPackageManager(null);
             try {

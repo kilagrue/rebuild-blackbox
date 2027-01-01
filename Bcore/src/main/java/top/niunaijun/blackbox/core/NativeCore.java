@@ -72,6 +72,11 @@ public class NativeCore {
     }
 
     @Keep
+    public static String logicalPath(String path) {
+        return IOCore.get().logicalPath(path);
+    }
+
+    @Keep
     public static File redirectPath(File path) {
         return IOCore.get().redirectPath(path);
     }
