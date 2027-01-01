@@ -120,7 +120,9 @@ public final class AppInstrumentation extends BaseInstrumentationDelegate implem
     @Override
     public Application newApplication(ClassLoader cl, String className, Context context) throws InstantiationException, IllegalAccessException, ClassNotFoundException {
         ContextCompat.fix(context);
+        LaunchLog.record("Bind: prepare Application " + className);
         BActivityThread.currentActivityThread().loadXposed(context);
+        LaunchLog.record("Bind: instantiate and attach Application");
         return super.newApplication(cl, className, context);
     }
 

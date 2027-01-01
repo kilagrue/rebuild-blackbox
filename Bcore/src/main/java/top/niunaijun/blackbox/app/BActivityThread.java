@@ -392,14 +392,19 @@ public class BActivityThread extends IBActivityThread.Stub {
             if (application == null) {
                 throw new IllegalStateException("No Application created for " + packageName);
             }
+            LaunchLog.record("Bind: Application created");
             mInitialApplication = application;
             BRActivityThread.get(BlackBoxCore.mainThread())._set_mInitialApplication(mInitialApplication);
             ContextCompat.fix((Context) BRActivityThread.get(BlackBoxCore.mainThread()).getSystemContext());
             ContextCompat.fix(mInitialApplication);
+            LaunchLog.record("Bind: install providers");
             installProviders(mInitialApplication, bindData.processName, bindData.providers);
 
+            LaunchLog.record("Bind: providers installed");
             onBeforeApplicationOnCreate(packageName, processName, application);
+            LaunchLog.record("Bind: enter Application.onCreate");
             AppInstrumentation.get().callApplicationOnCreate(application);
+            LaunchLog.record("Bind: Application.onCreate returned");
             onAfterApplicationOnCreate(packageName, processName, application);
             LaunchLog.record("Bind: Application.onCreate completed");
             Log.d(TAG, "Bind: Application.onCreate completed");
@@ -427,6 +432,7 @@ public class BActivityThread extends IBActivityThread.Stub {
                 try {
                     if (processName.equals(providerInfo.processName) ||
                             providerInfo.processName.equals(context.getPackageName()) || providerInfo.multiprocess) {
+                        LaunchLog.record("Bind: provider " + providerInfo.name);
                         installProvider(BlackBoxCore.mainThread(), context, providerInfo, null);
                     }
                 } catch (Throwable failure) {

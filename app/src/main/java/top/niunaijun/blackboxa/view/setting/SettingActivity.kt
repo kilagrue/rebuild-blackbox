@@ -34,10 +34,21 @@ class SettingActivity : BaseActivity() {
                     "getHistoricalProcessExitReasons", String::class.java, Integer.TYPE, Integer.TYPE
                 ).invoke(manager, packageName, 0, 12) as List<*>
                 text.append("\n最近进程退出记录（按 pid 和时间对照）\n")
+                var traces = 0
                 for (exit in history.filterNotNull()) {
                     fun field(name: String) = exit.javaClass.getMethod(name).invoke(exit)
                     text.append("${java.util.Date(field("getTimestamp") as Long)} pid=${field("getPid")} ")
                     text.append("${field("getProcessName")} reason=${field("getReason")} status=${field("getStatus")}\n")
+                    if (field("getReason") == 5 && Build.VERSION.SDK_INT >= 31 && traces < 3) {
+                        traces++
+                        try {
+                            val stream = field("getTraceInputStream") as? java.io.InputStream
+                            val summary = stream?.use { NativeTrace.read(it, field("getPid") as Int) }
+                            text.append(summary ?: "系统未提供该进程的原生崩溃记录\n")
+                        } catch (e: Exception) {
+                            text.append("原生记录读取失败：${e.cause ?: e}\n")
+                        }
+                    }
                 }
             } catch (e: Exception) {
                 text.append("\n无法读取系统退出记录：${e.javaClass.simpleName}\n")
