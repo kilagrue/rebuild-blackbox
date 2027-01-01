@@ -119,7 +119,6 @@ public class IOCore {
             for (String alias : new String[]{"/sdcard", "/mnt/sdcard",
                     "/storage/self/primary", "/storage/emulated/legacy", "/storage/emulated/" + systemUserId}) {
                 rule.put(alias, external);
-                blackRule.add(alias + "/Pictures");
             }
             if (BlackBoxCore.get().isHideRoot()) {
                 hideRoot(rule);

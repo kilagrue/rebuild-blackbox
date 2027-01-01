@@ -30,6 +30,26 @@ public final class ImportFilesTest {
             reject(() -> files.copy(new ByteArrayInputStream(new byte[0]), dest));
             if (!Arrays.equals(bytes, Files.readAllBytes(dest.toPath()))) throw new AssertionError();
             reject(() -> files.copy(null, dest));
+            String path = "Download/项目/子目录/a.pdf";
+            if (!path.equals(MirrorPath.document("com.android.externalstorage.documents", "primary:" + path, 0))
+                    || !path.equals(MirrorPath.document("com.android.providers.downloads.documents",
+                            "raw:/storage/emulated/10/" + path, 10))
+                    || !path.equals(MirrorPath.absolute("/storage/1234-ABCD/" + path, 0))
+                    || MirrorPath.absolute("/storage/emulated/10/file", 0) != null
+                    || MirrorPath.document("cloud", "primary:" + path, 0) != null) throw new AssertionError();
+            for (String unsafe : new String[]{"../x", "/abs", "a/../b", "a//b", "link/x"})
+                reject(() -> MirrorPath.resolve(root, unsafe));
+            ImportFiles retry = new ImportFiles();
+            File mirrored = MirrorPath.resolve(root, path);
+            if (!mirrored.equals(new File(root, path))) throw new AssertionError();
+            retry.ensureDir(mirrored.getParentFile());
+            retry.copy(new ByteArrayInputStream(bytes), mirrored);
+            retry.copy(new ByteArrayInputStream(bytes), dest);
+            bytes[bytes.length - 1]++;
+            reject(() -> retry.copy(new ByteArrayInputStream(bytes), dest));
+            retry.rollback();
+            if (mirrored.exists() || !dest.exists() || Files.readAllBytes(dest.toPath())[bytes.length - 1] != 99)
+                throw new AssertionError();
             for (int i = 0; i < 2048; i++) files.count(32);
             reject(() -> files.count(0));
             reject(() -> new ImportFiles().count(33));

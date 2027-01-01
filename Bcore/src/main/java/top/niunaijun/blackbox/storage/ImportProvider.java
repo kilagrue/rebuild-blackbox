@@ -39,7 +39,11 @@ public final class ImportProvider extends DocumentsProvider {
             int user = Integer.parseInt(token.split(":")[0]);
             String name = getContext().getSharedPreferences("imports", Context.MODE_PRIVATE).getString(token, null);
             File base = new File(BEnvironment.getExternalUserDir(user), "Download/Imports/" + token.substring(token.indexOf(':') + 1));
-            File file = ImportFiles.child(base, name);
+            String relative = getContext().getSharedPreferences("imports", Context.MODE_PRIVATE)
+                    .getString(token + ":relative", null);
+            // Older URI tokens still point to their original 2.2.2 copies.
+            File file = relative == null ? ImportFiles.child(base, name)
+                    : MirrorPath.resolve(BEnvironment.getExternalUserDir(user).getCanonicalFile(), relative);
             for (int i = 1; i < parts.length; i++) file = ImportFiles.child(file, parts[i]);
             if (file.exists()) return file;
         } catch (IOException | NumberFormatException ignored) {}

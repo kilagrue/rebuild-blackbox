@@ -99,33 +99,32 @@ public final class ImportActivity extends Activity {
         pending = true;
         if (tree) {
             new AlertDialog.Builder(this).setTitle("复制所选文件夹？")
-                    .setMessage("将包含子目录的副本保存到虚拟公共下载目录，同一虚拟用户的应用可访问。修改不会同步回原目录。上限为 512 MiB、2048 个条目、32 层。")
+                    .setMessage("将包含子目录的副本保存到虚拟磁盘对应目录，同一虚拟用户的应用可访问。修改不会同步回原目录。上限为 512 MiB、2048 个条目、32 层。")
                     .setPositiveButton("复制", (d, w) -> begin(data))
                     .setNegativeButton("取消", (d, w) -> finish()).setOnCancelListener(d -> finish()).show();
         } else begin(data);
     }
 
     private void begin(Intent data) {
-        setTitle("正在复制到虚拟下载目录…");
+        setTitle("正在复制到虚拟磁盘…");
         worker = new Thread(() -> {
-            List<File> batches = new ArrayList<>();
             try {
-                Intent result = copySelection(data, batches);
+                Intent result = copySelection(data);
                 runOnUiThread(() -> {
                     if (!isFinishing() && !isDestroyed()) {
                         setResult(RESULT_OK, result);
                         finish();
-                    } else new Thread(() -> { for (File f : batches) ImportFiles.discard(f); }).start();
+                    } else new Thread(files::rollback).start();
                 });
             } catch (Exception e) {
-                for (File batch : batches) ImportFiles.discard(batch);
+                files.rollback();
                 runOnUiThread(() -> fail(e));
             }
         }, TAG);
         worker.start();
     }
 
-    private Intent copySelection(Intent data, List<File> batches) throws IOException {
+    private Intent copySelection(Intent data) throws IOException {
         Set<Uri> selection = new LinkedHashSet<>();
         if (data.getData() != null) selection.add(data.getData());
         ClipData clip = data.getClipData();
@@ -134,8 +133,6 @@ public final class ImportActivity extends Activity {
         }
         if (selection.isEmpty()) throw new IOException("Empty selection");
         File root = BEnvironment.getExternalUserDir(user).getCanonicalFile();
-        File parent = ImportFiles.child(ImportFiles.child(root, "Download"), "Imports");
-        if (!parent.mkdirs() && !parent.isDirectory()) throw new IOException("Cannot create Imports");
         SharedPreferences.Editor registry = getSharedPreferences("imports", MODE_PRIVATE).edit();
         String authority = getPackageName() + ".blackbox.imports";
         Intent result = new Intent();
@@ -148,19 +145,20 @@ public final class ImportActivity extends Activity {
             if (provider == null || provider.applicationInfo.uid == android.os.Process.myUid())
                 throw new IOException("Cannot import from the host");
             String uuid = UUID.randomUUID().toString();
-            File batch = ImportFiles.child(parent, uuid);
-            if (!batch.mkdir()) throw new IOException("Cannot create batch");
-            batches.add(batch);
             Uri doc = tree ? DocumentsContract.buildDocumentUriUsingTree(uri, DocumentsContract.getTreeDocumentId(uri)) : uri;
             String name = null;
             try (Cursor c = getContentResolver().query(doc, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
                 if (c != null && c.moveToFirst()) name = c.getString(0);
             }
             if (name == null || name.isEmpty()) name = tree ? "Folder" : "File";
-            File target = ImportFiles.child(batch, name);
+            ImportFiles.child(root, name);
+            String relative = relativePath(doc, name);
+            if (relative == null) relative = "Download/Imports/" + uuid + "/" + name;
+            File target = MirrorPath.resolve(root, relative);
+            files.ensureDir(target.getParentFile());
             copy(doc, target, tree, 0);
             String id = user + ":" + uuid;
-            registry.putString(id, name);
+            registry.putString(id, name).putString(id + ":relative", relative);
             String mime = tree ? Document.MIME_TYPE_DIR : getContentResolver().getType(doc);
             if (mime != null) registry.putString(id + ":mime", mime);
             Uri local = tree ? DocumentsContract.buildTreeDocumentUri(authority, id)
@@ -179,6 +177,54 @@ public final class ImportActivity extends Activity {
         return result;
     }
 
+    private String column(Uri uri, String key) {
+        try (Cursor cursor = getContentResolver().query(uri, new String[]{key}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst() && cursor.getColumnIndex(key) >= 0)
+                return cursor.getString(cursor.getColumnIndex(key));
+        } catch (RuntimeException ignored) {
+            // Scoped storage and cloud providers may omit filesystem metadata.
+        }
+        return null;
+    }
+
+    private String relativePath(Uri doc, String name) {
+        int host = BlackBoxCore.getHostUserId();
+        String authority = doc.getAuthority();
+        String id = DocumentsContract.isDocumentUri(this, doc) ? DocumentsContract.getDocumentId(doc) : null;
+        String path = MirrorPath.document(authority, id, host);
+        if (path != null) return path;
+        android.content.pm.ProviderInfo info = getPackageManager().resolveContentProvider(authority, 0);
+        if (info == null || (info.applicationInfo.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0)
+            return null;
+        path = metadataPath(doc, name, host);
+        if (path != null) return path;
+        // getMediaUri is public since API 29, but this module compiles against 28.
+        // Query only the equivalent URI for the selected document.
+        if (id != null && android.os.Build.VERSION.SDK_INT >= 29) {
+            try {
+                Uri media = (Uri) android.provider.MediaStore.class
+                        .getMethod("getMediaUri", Context.class, Uri.class).invoke(null, this, doc);
+                if (media != null && !media.equals(doc)) {
+                    path = metadataPath(media, name, host);
+                    if (path != null) return path;
+                }
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+                // Not every document has an accessible MediaStore entry.
+            }
+        }
+        if ("com.android.providers.downloads.documents".equals(authority) && id != null
+                && id.matches("[0-9]+")) return "Download/" + name;
+        return null;
+    }
+
+    private String metadataPath(Uri doc, String name, int host) {
+        String path = MirrorPath.absolute(column(doc, "_data"), host);
+        if (path != null && !path.startsWith(".transforms/") && new File(path).getName().equals(name)) return path;
+        String dir = column(doc, "relative_path");
+        if (dir != null && !dir.startsWith("/")) return dir + (dir.isEmpty() || dir.endsWith("/") ? "" : "/") + name;
+        return null;
+    }
+
     private void copy(Uri doc, File target, boolean directory, int depth) throws IOException {
         files.count(depth);
         if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException();
@@ -186,7 +232,7 @@ public final class ImportActivity extends Activity {
             files.copy(getContentResolver().openInputStream(doc), target);
             return;
         }
-        if (!target.mkdir()) throw new IOException("Cannot create folder");
+        files.ensureDir(target);
         Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(doc, DocumentsContract.getDocumentId(doc));
         String[] projection = {Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE};
         try (Cursor c = getContentResolver().query(children, projection, null, null, null)) {
@@ -201,7 +247,7 @@ public final class ImportActivity extends Activity {
     private void fail(Exception e) {
         Log.w(TAG, "Import failed: " + e.getClass().getSimpleName());
         if (!isFinishing() && !isDestroyed()) {
-            Toast.makeText(this, "导入失败，请检查读取权限、文件大小和可用空间", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, e instanceof ImportFiles.Conflict ? "虚拟磁盘已有不同内容的同名文件，未覆盖" : "导入失败，请检查读取权限、文件大小和可用空间", Toast.LENGTH_LONG).show();
             finish();
         }
     }

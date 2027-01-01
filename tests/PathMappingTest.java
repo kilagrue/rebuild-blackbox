@@ -34,8 +34,7 @@ public final class PathMappingTest {
         excluded.add(ext);
         for (String root : new String[]{"/sdcard", "/storage/emulated/0", "/mnt/sdcard", "/storage/self/primary", "/storage/emulated/legacy"}) {
             add(root, ext);
-            excluded.add(root + "/Pictures");
-            check(root + "/Pictures/a.jpg", root + "/Pictures/a.jpg");
+            check(root + "/Pictures/a.jpg", ext + "/Pictures/a.jpg");
             check(root + "/Pictures2/a.jpg", ext + "/Pictures2/a.jpg");
             check(root + "/Download" + root + "/x", ext + "/Download" + root + "/x");
             check(root + "/blackbox/a", ext + "/blackbox/a");
