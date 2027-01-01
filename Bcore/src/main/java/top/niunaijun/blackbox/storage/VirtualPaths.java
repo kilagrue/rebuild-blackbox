@@ -7,6 +7,8 @@ import java.util.Map;
 public final class VirtualPaths {
     private final Map<String, String> forward = new LinkedHashMap<>();
     private final Map<String, String> reverse = new LinkedHashMap<>();
+    private final Map<String, String> aliases = new LinkedHashMap<>();
+    private final java.util.Set<String> scopes = new java.util.HashSet<>();
     public final String external, data, device, packageName;
 
     public static String externalRoot(int androidUser) {
@@ -28,16 +30,34 @@ public final class VirtualPaths {
         forward.put(legacy, ce);
         if (de != null) forward.put(device, de);
         forward.put(external, disk);
-        for (String alias : new String[]{"/sdcard", "/mnt/sdcard", "/storage/self/primary", "/storage/emulated/legacy"})
+        for (String alias : new String[]{"/sdcard", "/mnt/sdcard", "/storage/self/primary",
+                "/storage/emulated/legacy", "/data/media/" + androidUser,
+                "/mnt/user/" + androidUser + "/primary",
+                "/mnt/user/" + androidUser + "/emulated/" + androidUser,
+                "/mnt/pass_through/" + androidUser + "/emulated/" + androidUser,
+                "/mnt/runtime/default/emulated/" + androidUser,
+                "/mnt/runtime/read/emulated/" + androidUser,
+                "/mnt/runtime/write/emulated/" + androidUser,
+                "/mnt/runtime/full/emulated/" + androidUser}) {
+            aliases.put(alias, external);
             forward.put(alias, disk);
-        reverse.put(disk, external);
-        reverse.put(ce, data);
-        if (de != null) reverse.put(de, device);
-        // Android canonicalizes /data/user/0 to /data/data on some releases.
-        for (Map.Entry<String, String> entry : new LinkedHashMap<>(reverse).entrySet()) {
-            String path = entry.getKey();
-            if (path.startsWith("/data/user/0/"))
-                reverse.put("/data/data/" + path.substring("/data/user/0/".length()), entry.getValue());
+        }
+        register(disk, external, "/storage/emulated/");
+        register(ce, data, "/data/user/");
+        if (de != null) register(de, device, "/data/user_de/");
+    }
+
+    private void register(String root, String visible, String marker) {
+        reverse.put(root, visible);
+        // Only reserve actual BlackBox storage layouts, never arbitrary parent directories.
+        int offset = root.lastIndexOf(marker);
+        if (offset > 0) scopes.add(root.substring(0, offset + marker.length() - 1));
+        for (String prefix : new String[]{"/data/user/0/", "/data/data/"}) {
+            if (!root.startsWith(prefix)) continue;
+            String other = prefix.equals("/data/data/") ? "/data/user/0/" : "/data/data/";
+            String alternate = other + root.substring(prefix.length());
+            reverse.put(alternate, visible);
+            if (offset > 0) scopes.add(alternate.substring(0, offset + other.length() - prefix.length() + marker.length() - 1));
         }
     }
 
@@ -48,35 +68,54 @@ public final class VirtualPaths {
         return path.startsWith(root) && (path.length() == n || path.charAt(n) == '/');
     }
 
-    public String logical(String path) {
-        if (path == null) return null;
-        for (Map.Entry<String, String> e : reverse.entrySet()) {
-            if (under(path, e.getKey())) return e.getValue() + path.substring(e.getKey().length());
+    private String primary(String path) {
+        for (Map.Entry<String, String> alias : aliases.entrySet()) {
+            if (under(path, alias.getKey()))
+                return alias.getValue() + path.substring(alias.getKey().length());
         }
         return path;
     }
 
-    public String backing(String path) {
-        if (path == null) return null;
-        for (String root : reverse.keySet()) if (under(path, root)) return path;
-        for (Map.Entry<String, String> e : forward.entrySet()) {
+    private String normalize(String path) {
+        if (path.contains("//") || path.contains("/./") || path.endsWith("/.")
+                || path.contains("/../") || path.endsWith("/..")) {
+            StringBuilder clean = new StringBuilder();
+            for (String part : path.split("/")) {
+                if (part.isEmpty() || part.equals(".")) continue;
+                if (part.equals("..")) {
+                    String parent = primary(clean.toString());
+                    if (forward.containsKey(parent) || reverse.containsKey(parent))
+                        throw new SecurityException("Cannot leave virtual root");
+                    int slash = clean.lastIndexOf("/");
+                    if (slash >= 0) clean.setLength(slash);
+                } else clean.append('/').append(part);
+            }
+            path = clean.length() == 0 ? "/" : clean.toString();
+        }
+        return primary(path);
+    }
+
+    private String convert(String input, boolean visible) {
+        if (input == null || !input.startsWith("/")) return input;
+        String path = normalize(input);
+        // Recognize the backing tree before matching its enclosing shared storage.
+        for (Map.Entry<String, String> e : reverse.entrySet()) {
             if (!under(path, e.getKey())) continue;
             String suffix = path.substring(e.getKey().length());
-            if (suffix.contains("/../") || suffix.endsWith("/..") || suffix.contains("/./")
-                    || suffix.endsWith("/.") || suffix.contains("//")) {
-                StringBuilder clean = new StringBuilder();
-                for (String piece : suffix.split("/")) {
-                    if (piece.isEmpty() || piece.equals(".")) continue;
-                    if (piece.equals("..")) {
-                        int slash = clean.lastIndexOf("/");
-                        if (slash < 0) throw new SecurityException("Cannot leave virtual root");
-                        clean.setLength(slash);
-                    } else clean.append('/').append(piece);
-                }
-                return backing(e.getKey() + clean);
-            }
-            return e.getValue() + suffix;
+            return (visible ? e.getValue() : forward.get(e.getValue())) + suffix;
         }
-        return path;
+        for (String scope : scopes) {
+            if (under(path, scope) && !path.equals(scope))
+                throw new SecurityException("Outside current virtual storage");
+        }
+        for (Map.Entry<String, String> e : forward.entrySet()) {
+            if (under(path, e.getKey()))
+                return visible ? path : e.getValue() + path.substring(e.getKey().length());
+        }
+        return input;
     }
+
+    public String logical(String path) { return convert(path, true); }
+
+    public String backing(String path) { return convert(path, false); }
 }

@@ -8,6 +8,17 @@ public class VirtualPathsTest {
         if (!expected.equals(actual)) throw new AssertionError(expected + " != " + actual);
     }
 
+    static void rejected(VirtualPaths view, String path) {
+        try {
+            view.backing(path);
+            throw new AssertionError("accepted " + path);
+        } catch (SecurityException expected) {}
+        try {
+            view.logical(path);
+            throw new AssertionError("exposed " + path);
+        } catch (SecurityException expected) {}
+    }
+
     public static void main(String[] args) throws Exception {
         String disk = "/storage/emulated/10/Android/data/host/files/blackbox/storage/emulated/3";
         String ce = "/data/user/10/host/blackbox/data/user/3/org.sample";
@@ -23,6 +34,35 @@ public class VirtualPathsTest {
                 v.backing(alias + "/../other");
                 throw new AssertionError("escaped root");
             } catch (SecurityException expected) {}
+        }
+        String tail = disk.substring(v.external.length());
+        for (String root : new String[]{v.external, "/sdcard", "/mnt/sdcard", "/data/media/10",
+                "/mnt/runtime/write/emulated/10", "/mnt/user/10/primary",
+                "/mnt/pass_through/10/emulated/10", "/storage//emulated/./10"}) {
+            String raw = root + tail + "/Download/a/../测试.txt";
+            String file = disk + "/Download/测试.txt";
+            check(file, v.backing(raw));
+            check(file, v.backing(v.logical(raw)));
+            check(file, v.backing(v.backing(raw)));
+            check(v.external + "/Download/测试.txt", v.logical(raw));
+            check(file, v.backing(root + "/Download/测试.txt"));
+            rejected(v, root + tail + "/../4/private");
+            rejected(v, root + tail + "0/private");
+        }
+        rejected(v, ce + "/../another/files");
+        rejected(v, de.replace("user_de/3", "user_de/4"));
+        rejected(v, ce + ".other/files");
+        check("/data/media/100/x", v.backing("/data/media/100/x"));
+        check("relative/../name", v.logical("relative/../name"));
+        VirtualPaths zero = new VirtualPaths(0, "guest", "/data/user/0/host/blackbox/external/storage/emulated/2",
+                "/data/user/0/host/blackbox/data/user/2/guest",
+                "/data/user/0/host/blackbox/data/user_de/2/guest", null);
+        for (String path : new String[]{zero.external, zero.data, zero.device}) {
+            String target = zero.backing(path + "/files");
+            String alias = target.replace("/data/user/0/", "/data/data/");
+            check(path + "/files", zero.logical(alias));
+            check(target, zero.backing(alias));
+            rejected(zero, alias.replace("/2/", "/7/"));
         }
         check(ce, v.backing("/data/data/org.sample"));
         check("/data/user/10/org.sample/files", v.logical(ce + "/files"));

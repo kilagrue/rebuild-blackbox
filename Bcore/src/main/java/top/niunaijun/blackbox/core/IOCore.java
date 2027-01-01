@@ -2,6 +2,7 @@ package top.niunaijun.blackbox.core;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import black.android.content.pm.BRApplicationInfoN;
 import android.content.pm.ApplicationInfo;
 import android.os.Build;
 import top.niunaijun.blackbox.storage.VirtualPaths;
@@ -75,14 +76,20 @@ public class IOCore {
         VirtualPaths view = paths;
         if (view == null || info == null || !view.packageName.equals(info.packageName)) return;
         info.dataDir = view.logical(info.dataDir);
-        if (Build.VERSION.SDK_INT >= 24)
+        if (Build.VERSION.SDK_INT >= 24) {
             info.deviceProtectedDataDir = view.logical(info.deviceProtectedDataDir);
+            if (BRApplicationInfoN.get(info)._check_credentialProtectedDataDir() != null)
+                BRApplicationInfoN.get(info)._set_credentialProtectedDataDir(info.dataDir);
+            if (BRApplicationInfoN.get(info)._check_credentialEncryptedDataDir() != null)
+                BRApplicationInfoN.get(info)._set_credentialEncryptedDataDir(info.dataDir);
+            if (BRApplicationInfoN.get(info)._check_deviceEncryptedDataDir() != null)
+                BRApplicationInfoN.get(info)._set_deviceEncryptedDataDir(info.deviceProtectedDataDir);
+        }
     }
 
     public String redirectPath(String path) {
         VirtualPaths view = paths;
         if (view == null || TextUtils.isEmpty(path)) return redirectPath(path, mRedirectMap);
-        if (sBlackTree.search(path) != null) return path;
         String target = view.backing(path);
         return target.equals(path) ? redirectPath(path, mRedirectMap) : target;
     }
