@@ -279,14 +279,25 @@ public class IActivityManagerProxy extends ClassInvocationStub {
         }
     }
 
-    // 10.0
+    @ProxyMethod("bindServiceInstance")
+    public static class BindServiceInstance extends MethodHook {
+        @Override
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            ExternalServiceBinding.prepare(args, BActivityThread.getAppPackageName(), BlackBoxCore.getHostPkg());
+            return method.invoke(who, args);
+        }
+    }
+
     @ProxyMethod("bindIsolatedService")
     public static class BindIsolatedService extends BindService {
         @Override
-        protected Object beforeHook(Object who, Method method, Object[] args) throws Throwable {
-            // instanceName
+        protected Object hook(Object who, Method method, Object[] args) throws Throwable {
+            if (ExternalServiceBinding.prepare(args, BActivityThread.getAppPackageName(), BlackBoxCore.getHostPkg())) {
+                // Keep Chromium's isolated instance name and original service connection.
+                return method.invoke(who, args);
+            }
             args[6] = null;
-            return super.beforeHook(who, method, args);
+            return super.hook(who, method, args);
         }
     }
 
