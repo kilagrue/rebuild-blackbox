@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.content.*;
 import android.database.Cursor;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.*;
 import android.provider.DocumentsContract;
@@ -32,6 +33,9 @@ public class MainActivity extends Activity {
     private TextView output;
     private int count;
     private String active;
+    private int activeId;
+    private TestStatus pending = TestStatus.未测试;
+    private Bundle results = new Bundle();
     private boolean waiting;
     private Uri lastTree;
     private volatile List<Uri> lastFiles = Collections.emptyList();
@@ -47,10 +51,9 @@ public class MainActivity extends Activity {
             output.setText(state.getCharSequence("log", ""));
             active = state.getString("active");
             waiting = state.getBoolean("waiting");
-            if (active != null && !waiting) {
-                log(警告, "界面重建，测试中断");
-                finishLog();
-            }
+            activeId = state.getInt("activeId");
+            pending = TestStatus.valueOf(state.getString("pending", "未测试"));
+            if (state.getBundle("results") != null) results = state.getBundle("results");
             lastTree = state.getParcelable("tree");
             ArrayList<Uri> saved = state.getParcelableArrayList("files");
             if (saved != null) lastFiles = saved;
@@ -105,6 +108,10 @@ public class MainActivity extends Activity {
                 + "\nAPK " + getPackageCodePath() + "\nSO " + getApplicationInfo().nativeLibraryDir
                 + "\ndata " + getApplicationInfo().dataDir + "\n外部 " + Environment.getExternalStorageDirectory()
                 + "\n下载 " + downloads() + "\n挂载 " + Environment.getExternalStorageState()));
+        if (active != null && !waiting) {
+            log(警告, "界面重建，测试中断");
+            finishLog();
+        }
         enableTests(active == null);
     }
 
@@ -134,6 +141,20 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.bottomMargin = dp(7);
         actions.addView(b, params);
+        showStatus(id, TestStatus.valueOf(results.getString(name, "未测试")));
+    }
+
+    private void showStatus(int id, TestStatus status) {
+        if (id == 0) return; // Clipboard errors have no test row.
+        Button button = (Button) actions.getChildAt(id - 1);
+        GradientDrawable lamp = new GradientDrawable();
+        lamp.setShape(GradientDrawable.OVAL);
+        lamp.setColor(status.color);
+        lamp.setStroke(dp(1), 0xFF526170);
+        lamp.setSize(dp(16), dp(16));
+        button.setCompoundDrawablePadding(dp(10));
+        button.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, lamp, null);
+        button.setContentDescription(button.getText() + "，" + status.name());
     }
 
     private void enableTests(boolean enabled) {
@@ -144,15 +165,25 @@ public class MainActivity extends Activity {
 
     private void begin(int id, String name) {
         active = name;
+        activeId = id;
+        pending = TestStatus.运行中;
+        if (id != 0) results.putString(name, pending.name());
+        showStatus(id, pending);
         enableTests(false);
         append(TestLog.start(id, name));
         log(动作, name);
     }
 
-    private void finishLog() {
+    private void finishLog() { finishLog(false); }
+
+    private void finishLog(boolean cancelled) {
         runOnUiThread(() -> {
             if (isDestroyed() || active == null) return;
             append(TestLog.end(active));
+            TestStatus result = pending.finish(cancelled);
+            if (activeId != 0) results.putString(active, result.name());
+            showStatus(activeId, result);
+            activeId = 0;
             active = null;
             waiting = false;
             enableTests(true);
@@ -164,6 +195,7 @@ public class MainActivity extends Activity {
     private void log(TestLog.Kind kind, String line) {
         SpannableString entry = new SpannableString(TestLog.lines(kind, line, new Date()));
         if (kind == 警告 || kind == 报错) {
+            runOnUiThread(() -> pending = pending.record(kind));
             int color = kind == 警告 ? 0xFFFFC857 : 0xFFFF8080;
             entry.setSpan(new ForegroundColorSpan(color), 0, entry.length(),
                     Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
@@ -224,7 +256,7 @@ public class MainActivity extends Activity {
         waiting = false;
         if (result != RESULT_OK || data == null) {
             log(result == RESULT_CANCELED ? 提示 : 报错, "取消或无返回数据 · result=" + result);
-            finishLog();
+            finishLog(result == RESULT_CANCELED);
             return;
         }
         run("解析返回值", () -> {
@@ -399,6 +431,9 @@ public class MainActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
+        state.putInt("activeId", activeId);
+        state.putString("pending", pending.name());
+        state.putBundle("results", new Bundle(results));
         state.putString("active", active);
         state.putBoolean("waiting", waiting);
         state.putCharSequence("log", new SpannableString(output.getText()));
