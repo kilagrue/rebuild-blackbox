@@ -1,0 +1,319 @@
+package top.rebuild.blackbox_tester;
+
+import android.app.Activity;
+import android.content.*;
+import android.database.Cursor;
+import android.graphics.Typeface;
+import android.net.Uri;
+import android.os.*;
+import android.provider.DocumentsContract;
+import android.provider.DocumentsContract.Document;
+import android.provider.MediaStore;
+import android.text.SpannableString;
+import android.text.style.ForegroundColorSpan;
+import android.view.*;
+import android.widget.*;
+
+import java.io.*;
+import java.security.MessageDigest;
+import java.text.SimpleDateFormat;
+import java.util.*;
+import java.util.concurrent.*;
+
+public class MainActivity extends Activity {
+    private static final int FILE = 10, TREE = 11, SAVE = 12;
+    private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private final ContentResolver resolver() { return getContentResolver(); }
+    private LinearLayout actions;
+    private ScrollView console;
+    private TextView output;
+    private int count;
+    private Uri lastTree;
+    private volatile List<Uri> lastFiles = Collections.emptyList();
+    private interface Test { void run() throws Exception; }
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        setContentView(R.layout.main);
+        actions = findViewById(R.id.actions);
+        output = findViewById(R.id.output);
+        console = findViewById(R.id.console);
+        if (state != null) {
+            output.setText(state.getString("log", ""));
+            lastTree = state.getParcelable("tree");
+            ArrayList<Uri> saved = state.getParcelableArrayList("files");
+            if (saved != null) lastFiles = saved;
+        }
+        findViewById(R.id.copy).setOnClickListener(v -> {
+            if (output.length() > 0) run("复制", () ->
+                    ((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(
+                            ClipData.newPlainText("BlackBox Tester", output.getText().toString())));
+        });
+        findViewById(R.id.clear).setOnClickListener(v -> output.setText(""));
+
+        picker("选择文件 · OPEN_DOCUMENT", Intent.ACTION_OPEN_DOCUMENT, "*/*", false, FILE);
+        picker("选择多个文件", Intent.ACTION_OPEN_DOCUMENT, "*/*", true, FILE);
+        picker("选择目录 · 列出内容", Intent.ACTION_OPEN_DOCUMENT_TREE, null, false, TREE);
+        test("重读上次选择的文件", () -> {
+            if (lastFiles.isEmpty()) throw new IOException("没有文件记录");
+            for (Uri uri : lastFiles) inspect(uri, null);
+        });
+        test("在所选目录创建并回读文件", this::writeTree);
+        picker("获取内容 · GET_CONTENT", Intent.ACTION_GET_CONTENT, "*/*", false, FILE);
+        picker("选择 APK 文件", Intent.ACTION_OPEN_DOCUMENT, "application/vnd.android.package-archive", false, FILE);
+        picker("选择图片 · 系统相册", Build.VERSION.SDK_INT >= 33 ?
+                "android.provider.action.PICK_IMAGES" : Intent.ACTION_OPEN_DOCUMENT, "image/*", false, FILE);
+        picker("另存为 · CREATE_DOCUMENT", Intent.ACTION_CREATE_DOCUMENT, "text/plain", false, SAVE);
+        test("下载目录 · 系统 API 写入", () -> probe(downloads()));
+        test("下载目录 · 多路径互读", this::aliases);
+        test("下载目录 · MediaStore 写入", this::media);
+        test("图片目录 · 写入与回读", () -> probe(Environment.getExternalStoragePublicDirectory("Pictures")));
+        test("内部文件目录", () -> probe(getFilesDir()));
+        test("内部缓存目录", () -> probe(getCacheDir()));
+        test("外部文件目录", () -> probe(getExternalFilesDir(null)));
+        test("外部缓存目录", () -> probe(getExternalCacheDir()));
+        test("设备加密目录 · user_de", () -> {
+            if (Build.VERSION.SDK_INT < 24) throw new IOException("需要 Android 7+");
+            probe(createDeviceProtectedStorageContext().getFilesDir());
+        });
+        test("偏好设置 · 启动间持久化", () -> {
+            SharedPreferences prefs = getSharedPreferences("diagnostic", MODE_PRIVATE);
+            int old = prefs.getInt("counter", 0);
+            if (!prefs.edit().putInt("counter", old + 1).commit()) throw new IOException("提交失败");
+            log("计数 " + old + " → " + prefs.getInt("counter", 0));
+        });
+        test("应用、系统与存储路径", () -> log(getPackageName() + "  API " + Build.VERSION.SDK_INT
+                + "\n" + Build.MANUFACTURER + " " + Build.MODEL + "  " + Arrays.toString(Build.SUPPORTED_ABIS)
+                + "\nUID " + android.os.Process.myUid() + "  PID " + android.os.Process.myPid()
+                + "\nAPK " + getPackageCodePath() + "\nSO " + getApplicationInfo().nativeLibraryDir
+                + "\ndata " + getApplicationInfo().dataDir + "\n外部 " + Environment.getExternalStorageDirectory()
+                + "\n下载 " + downloads() + "\n挂载 " + Environment.getExternalStorageState()));
+    }
+
+    private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
+
+    private void button(String name, View.OnClickListener click) {
+        Button b = new Button(this);
+        String prefix = String.format(Locale.ROOT, "%02d    ", ++count);
+        SpannableString title = new SpannableString(prefix + name);
+        title.setSpan(new ForegroundColorSpan(0xFF00776F), 0, 2, 0);
+        b.setAllCaps(false);
+        b.setText(title);
+        b.setTextSize(15);
+        b.setTextColor(0xFF14263B);
+        b.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        b.setBackgroundResource(R.drawable.row);
+        b.setStateListAnimator(null);
+        b.setPadding(dp(16), dp(10), dp(12), dp(10));
+        b.setMinimumHeight(dp(52));
+        b.setOnClickListener(click);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(7);
+        actions.addView(b, params);
+    }
+
+    private void log(String line) {
+        String time = new SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new Date());
+        runOnUiThread(() -> {
+            if (isDestroyed()) return;
+            String text = output.getText() + "[" + time + "] " + line + "\n";
+            output.setText(text.substring(Math.max(0, text.length() - 32000)));
+            console.post(() -> console.scrollTo(0, output.getHeight()));
+        });
+    }
+
+    private void run(String name, Test task) {
+        try { task.run(); }
+        catch (Exception | LinkageError e) { log("失败 · " + name + "\n" + android.util.Log.getStackTraceString(e)); }
+    }
+
+    private void test(String name, Test task) {
+        button(name, v -> io.execute(() -> { log(name); run(name, task); }));
+    }
+
+    private void picker(String name, String action, String type, boolean multi, int code) {
+        button(name, v -> run(name, () -> {
+            Intent intent = new Intent(action);
+            if (type != null) intent.setType(type);
+            if (!action.equals("android.provider.action.PICK_IMAGES") && type != null)
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+            if (multi) intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            if (code == SAVE) intent.putExtra(Intent.EXTRA_TITLE, filename());
+            log(name + "  " + action);
+            startActivityForResult(intent, code);
+        }));
+    }
+
+    @Override protected void onActivityResult(int code, int result, Intent data) {
+        super.onActivityResult(code, result, data);
+        if (result != RESULT_OK || data == null) { log("取消 · result=" + result); return; }
+        run("解析返回值", () -> {
+            LinkedHashSet<Uri> set = new LinkedHashSet<>();
+            if (data.getData() != null) set.add(data.getData());
+            ClipData clip = data.getClipData();
+            if (clip != null) for (int i = 0; i < clip.getItemCount(); i++) set.add(clip.getItemAt(i).getUri());
+            set.remove(null);
+            if (set.isEmpty()) throw new IOException("未返回 URI");
+            ArrayList<Uri> uris = new ArrayList<>(set);
+            ArrayList<String> paths = data.getStringArrayListExtra("blackbox.virtualPaths");
+            log("返回 " + uris.size() + " 项 · flags=0x" + Integer.toHexString(data.getFlags())
+                    + "\n映射 " + paths);
+            Uri first = uris.get(0);
+            if (code == TREE) lastTree = first;
+            if (code == FILE) lastFiles = uris;
+            io.execute(() -> run("结果验证", () -> {
+                if (code == TREE) listTree(first);
+                else if (code == SAVE) writeUri(first);
+                else for (int i = 0; i < uris.size(); i++)
+                    inspect(uris.get(i), paths != null && i < paths.size() ? paths.get(i) : null);
+            }));
+        });
+    }
+
+    private void inspect(Uri uri, String path) {
+        log(uri.toString());
+        String mapped = path;
+        try (Cursor c = resolver().query(uri, null, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                StringBuilder info = new StringBuilder();
+                for (String key : new String[]{"_display_name", "_size", "mime_type", "_data"}) {
+                    int i = c.getColumnIndex(key);
+                    if (i < 0) continue;
+                    String value = c.getString(i);
+                    info.append(key).append(" = ").append(value).append('\n');
+                    if ("_data".equals(key) && mapped == null) mapped = value;
+                }
+                if (info.length() > 0) log(info.toString().trim());
+            }
+        } catch (Exception e) { log("元数据 " + e); }
+        String digest = null;
+        try {
+            digest = sample(resolver().openInputStream(uri));
+            log("URI 读取成功 " + digest);
+        } catch (Exception e) { log("URI 读取失败 " + e); }
+        if (mapped == null || !mapped.startsWith("/")) { log("未提供绝对路径"); return; }
+        try {
+            String direct = sample(new FileInputStream(mapped));
+            log("路径读取成功 " + direct + (digest == null ? "" :
+                    direct.equals(digest) ? "\n样本一致" : "\n样本不同"));
+        } catch (Exception e) { log("路径读取失败 " + e); }
+    }
+
+    private static String sample(InputStream stream) throws Exception {
+        if (stream == null) throw new IOException("空输入流");
+        try (InputStream in = stream) {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] buf = new byte[8192];
+            int total = 0, limit = 1024 * 1024;
+            while (total < limit) {
+                int n = in.read(buf, 0, Math.min(buf.length, limit - total));
+                if (n < 0) break;
+                md.update(buf, 0, n);
+                total += n;
+            }
+            StringBuilder hex = new StringBuilder();
+            for (byte b : md.digest()) hex.append(String.format(Locale.ROOT, "%02x", b & 255));
+            return "前 " + total + " B · SHA-256 " + hex;
+        }
+    }
+
+    private void listTree(Uri tree) throws Exception {
+        String id = DocumentsContract.getTreeDocumentId(tree);
+        Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, id);
+        log("目录 " + tree);
+        String[] projection = {Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE, Document.COLUMN_SIZE};
+        try (Cursor c = resolver().query(children, projection, null, null, null)) {
+            if (c == null) throw new IOException("目录查询为空");
+            StringBuilder names = new StringBuilder();
+            int n = 0;
+            while (n < 100 && c.moveToNext()) {
+                names.append('\n').append(c.getString(0)).append(Document.MIME_TYPE_DIR.equals(c.getString(1))
+                        ? "/" : "  " + c.getLong(2) + " B");
+                n++;
+            }
+            log("共 " + c.getCount() + " 项 · 显示 " + n + names);
+        }
+    }
+
+    private void writeTree() throws Exception {
+        Uri tree = lastTree;
+        if (tree == null) throw new IOException("没有目录记录");
+        Uri parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+        Uri doc = DocumentsContract.createDocument(resolver(), parent, "text/plain", filename());
+        if (doc == null) throw new IOException("创建失败");
+        writeUri(doc);
+    }
+
+    private static String filename() { return "BlackBoxTest-" + UUID.randomUUID() + ".txt"; }
+    private static File downloads() {
+        return Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+    }
+
+    private void writeUri(Uri uri) throws Exception {
+        byte[] marker = filename().getBytes("UTF-8");
+        log("写入 " + uri);
+        try (OutputStream out = resolver().openOutputStream(uri, "wt")) {
+            if (out == null) throw new IOException("空输出流");
+            out.write(marker);
+        }
+        if (!sample(new ByteArrayInputStream(marker)).equals(sample(resolver().openInputStream(uri))))
+            throw new IOException("回读不同");
+        log("写入并回读成功 " + marker.length + " B");
+    }
+
+    private void media() throws Exception {
+        if (Build.VERSION.SDK_INT < 29) throw new IOException("需要 Android 10+");
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.MediaColumns.DISPLAY_NAME, filename());
+        values.put(MediaStore.MediaColumns.MIME_TYPE, "text/plain");
+        values.put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/");
+        Uri uri = resolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+        if (uri == null) throw new IOException("MediaStore 创建失败");
+        try { writeUri(uri); }
+        finally { log("清理 MediaStore 条目 " + resolver().delete(uri, null, null)); }
+    }
+
+    private void probe(File dir) throws Exception {
+        if (dir == null) throw new IOException("目录不可用");
+        log(dir + "  存在=" + dir.exists() + "  可写=" + dir.canWrite());
+        if (!dir.isDirectory() && !dir.mkdirs() && !dir.isDirectory()) throw new IOException("无法创建目录");
+        File file = File.createTempFile("BBTest", ".txt", dir);
+        try {
+            byte[] marker = filename().getBytes("UTF-8");
+            try (FileOutputStream out = new FileOutputStream(file)) { out.write(marker); }
+            if (!sample(new ByteArrayInputStream(marker)).equals(sample(new FileInputStream(file))))
+                throw new IOException("回读不同");
+            log("写入并回读成功 " + file.getCanonicalPath());
+        } finally { if (!file.delete()) log("清理失败 " + file); }
+    }
+
+    private void aliases() throws Exception {
+        File dir = downloads();
+        if (!dir.isDirectory()) throw new IOException("不存在 " + dir);
+        File file = File.createTempFile("BBTest", ".txt", dir);
+        try {
+            try (FileOutputStream out = new FileOutputStream(file)) { out.write(filename().getBytes("UTF-8")); }
+            String expected = sample(new FileInputStream(file));
+            log("基准 " + file);
+            for (String root : new String[]{"/sdcard", "/mnt/sdcard", "/storage/self/primary",
+                    "/storage/emulated/0", "/storage/emulated/legacy"}) {
+                File candidate = new File(root + "/Download", file.getName());
+                try { log(root + (expected.equals(sample(new FileInputStream(candidate))) ? "  一致" : "  不同")); }
+                catch (Exception e) { log(root + "  " + e); }
+            }
+        } finally { if (!file.delete()) log("清理失败 " + file); }
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        state.putString("log", output.getText().toString());
+        state.putParcelable("tree", lastTree);
+        state.putParcelableArrayList("files", new ArrayList<>(lastFiles));
+    }
+
+    @Override protected void onDestroy() {
+        io.shutdownNow();
+        super.onDestroy();
+    }
+}

@@ -67,3 +67,7 @@ java -cp build/path-tests PathMappingTest
 - 优先读取系统文档 ID 和可用的存储元数据。只有数字下载编号时按 Download/原名处理，无法保证还原原子目录。无法识别来源路径时保留 Download/Imports/随机目录/原名 的回退方式。
 - 已存在的目录合并，内容相同的文件复用。内容冲突会取消本次导入并尝试移除本次新建的条目，不覆盖已有副本。旧版副本和 URI 保留原位置，重新选择文件才按新规则导入。
 - 使用 2.2.3 测试时，请分别选择嵌套文件、整个目录和 Pictures 下的图片，核对返回的映射路径、读取内容及重选冲突提示。
+
+## 附属测试工具
+
+[工具☆黑盒测试员 1.0.0](BlackBoxTester-debug.apk) · [工程及对照测试方法](../top.rebuild.blackbox-tester/README.md)

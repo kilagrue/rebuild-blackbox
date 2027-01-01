@@ -1,0 +1,13 @@
+<resources>
+    <style name="Tester" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">#14263B</item>
+        <item name="android:navigationBarColor">#101D2D</item>
+        <item name="android:colorAccent">#008780</item>
+        <item name="android:fontFamily">sans</item>
+    </style>
+    <style name="Command" parent="android:style/Widget.Material.Button.Borderless">
+        <item name="android:textColor">#7FE7D7</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:minWidth">72dp</item>
+    </style>
+</resources>

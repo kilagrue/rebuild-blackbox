@@ -1,0 +1,27 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="vertical" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="#EDF2F6">
+    <ScrollView android:id="@+id/menu" android:layout_width="match_parent"
+        android:layout_height="0dp" android:layout_weight="2">
+        <LinearLayout android:id="@+id/actions" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="vertical" android:padding="12dp"/>
+    </ScrollView>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:orientation="vertical" android:background="#101D2D">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="44dp"
+            android:background="#192C42" android:gravity="center_vertical" android:paddingStart="16dp" android:paddingEnd="4dp">
+            <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                android:text="调试信息" android:textColor="#E4EEF7" android:textSize="14sp"/>
+            <Button android:id="@+id/copy" style="@style/Command" android:text="复制全部"
+                android:layout_width="wrap_content" android:layout_height="match_parent"/>
+            <Button android:id="@+id/clear" style="@style/Command" android:text="清空"
+                android:layout_width="wrap_content" android:layout_height="match_parent"/>
+        </LinearLayout>
+        <ScrollView android:id="@+id/console" android:layout_width="match_parent"
+            android:layout_height="0dp" android:layout_weight="1">
+            <TextView android:id="@+id/output" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:padding="14dp" android:textIsSelectable="true" android:fontFamily="monospace"
+                android:textSize="13sp" android:lineSpacingExtra="3dp" android:textColor="#DCE8F3"/>
+        </ScrollView>
+    </LinearLayout>
+</LinearLayout>
