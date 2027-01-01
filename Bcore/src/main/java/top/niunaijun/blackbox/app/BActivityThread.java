@@ -388,7 +388,7 @@ public class BActivityThread extends IBActivityThread.Stub {
             onBeforeCreateApplication(packageName, processName, packageContext);
             LaunchLog.record("Bind: create Application");
             Log.d(TAG, "Bind: create Application");
-            application = BRLoadedApk.get(loadedApk).makeApplication(false, null);
+            application = BRLoadedApk.getWithException(loadedApk).makeApplication(false, null);
             if (application == null) {
                 throw new IllegalStateException("No Application created for " + packageName);
             }
