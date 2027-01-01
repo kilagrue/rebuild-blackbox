@@ -1,6 +1,7 @@
 package top.niunaijun.blackbox.fake.frameworks;
 
 import android.content.ComponentName;
+import android.util.Log;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
@@ -42,33 +43,19 @@ public class BPackageManager extends BlackManager<IBPackageManagerService> {
     }
 
     public Intent getLaunchIntentForPackage(String packageName, int userId) {
-        Intent intentToResolve = new Intent(Intent.ACTION_MAIN);
-        intentToResolve.addCategory(Intent.CATEGORY_INFO);
-        intentToResolve.setPackage(packageName);
-        List<ResolveInfo> ris = queryIntentActivities(intentToResolve,
-                0,
-                intentToResolve.resolveTypeIfNeeded(BlackBoxCore.getContext().getContentResolver()),
-                userId);
-
-        // Otherwise, try to find a main launcher activity.
-        if (ris == null || ris.size() <= 0) {
-            // reuse the intent instance
-            intentToResolve.removeCategory(Intent.CATEGORY_INFO);
-            intentToResolve.addCategory(Intent.CATEGORY_LAUNCHER);
-            intentToResolve.setPackage(packageName);
-            ris = queryIntentActivities(intentToResolve,
-                    0,
-                    intentToResolve.resolveTypeIfNeeded(BlackBoxCore.getContext().getContentResolver()),
-                    userId);
+        for (String category : new String[]{Intent.CATEGORY_INFO, Intent.CATEGORY_LAUNCHER}) {
+            Intent intent = new Intent(Intent.ACTION_MAIN).addCategory(category).setPackage(packageName);
+            List<ResolveInfo> matches = queryIntentActivities(intent, 0,
+                    intent.resolveTypeIfNeeded(BlackBoxCore.getContext().getContentResolver()), userId);
+            ActivityInfo entry = LaunchEntry.select(packageName, matches);
+            if (entry == null) continue;
+            // Keep the alias in the Intent. ActivityThread resolves its targetActivity.
+            Log.d("BlackBoxLaunch", "user=" + userId + " entry=" + entry.name
+                    + " target=" + entry.targetActivity);
+            return intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK).setClassName(packageName, entry.name);
         }
-        if (ris == null || ris.size() <= 0) {
-            return null;
-        }
-        Intent intent = new Intent(intentToResolve);
-        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        intent.setClassName(ris.get(0).activityInfo.packageName,
-                ris.get(0).activityInfo.name);
-        return intent;
+        Log.w("BlackBoxLaunch", "No enabled launcher for " + packageName + " user=" + userId);
+        return null;
     }
 
     public ResolveInfo resolveService(Intent intent, int flags, String resolvedType, int userId) {

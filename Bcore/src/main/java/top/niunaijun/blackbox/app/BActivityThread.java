@@ -423,7 +423,8 @@ public class BActivityThread extends IBActivityThread.Stub {
                             providerInfo.processName.equals(context.getPackageName()) || providerInfo.multiprocess) {
                         installProvider(BlackBoxCore.mainThread(), context, providerInfo, null);
                     }
-                } catch (Throwable ignored) {
+                } catch (Throwable failure) {
+                    Log.w(TAG, "Bind: provider initialization failed: " + providerInfo.name, failure);
                 }
             }
         } finally {
