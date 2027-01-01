@@ -33,11 +33,18 @@ class SettingActivity : BaseActivity() {
                 val history = android.app.ActivityManager::class.java.getMethod(
                     "getHistoricalProcessExitReasons", String::class.java, Integer.TYPE, Integer.TYPE
                 ).invoke(manager, packageName, 0, 12) as List<*>
-                text.append("\n最近进程退出记录（按 pid 和时间对照）\n")
+                val clearedAt = getPreferences(Context.MODE_PRIVATE).getLong("launchClearedAt", 0L)
+                var heading = false
                 var traces = 0
                 for (exit in history.filterNotNull()) {
                     fun field(name: String) = exit.javaClass.getMethod(name).invoke(exit)
-                    text.append("${java.util.Date(field("getTimestamp") as Long)} pid=${field("getPid")} ")
+                    val timestamp = field("getTimestamp") as Long
+                    if (timestamp <= clearedAt) continue
+                    if (!heading) {
+                        text.append("\n最近进程退出记录（按 pid 和时间对照）\n")
+                        heading = true
+                    }
+                    text.append("${java.util.Date(timestamp)} pid=${field("getPid")} ")
                     text.append("${field("getProcessName")} reason=${field("getReason")} status=${field("getStatus")}\n")
                     if (field("getReason") == 5 && Build.VERSION.SDK_INT >= 31 && traces < 3) {
                         traces++
@@ -59,6 +66,25 @@ class SettingActivity : BaseActivity() {
 
     private var snapshot: String? = null
 
+    private fun confirmClear() {
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("清空启动诊断日志？")
+            .setMessage("将删除黑盒记录的启动日志，并隐藏此前的系统退出记录。已导出的文件不受影响。")
+            .setNegativeButton("取消") { _, _ -> showLaunchLog() }
+            .setPositiveButton("清空") { _, _ ->
+                snapshot = null
+                Thread {
+                    try {
+                        val clearedAt = LaunchLog.clear()
+                        val saved = getPreferences(Context.MODE_PRIVATE).edit()
+                            .putLong("launchClearedAt", clearedAt).commit()
+                        notifyUser(if (saved) "已清空日志" else "启动日志已清空，但未能保存退出记录筛选时间")
+                    } catch (e: Exception) { notifyUser("清空失败：${e.message}") }
+                    runOnUiThread { if (!isFinishing && !isDestroyed) showLaunchLog() }
+                }.start()
+            }.show()
+    }
+
     fun showLaunchLog() {
         Thread {
             try {
@@ -77,7 +103,7 @@ class SettingActivity : BaseActivity() {
                     androidx.appcompat.app.AlertDialog.Builder(this)
                         .setTitle("启动诊断日志")
                         .setView(scroll)
-                        .setNegativeButton("关闭", null)
+                        .setNegativeButton("清空日志") { _, _ -> confirmClear() }
                         .setNeutralButton("复制全部") { _, _ ->
                             val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                             clipboard.setPrimaryClip(android.content.ClipData.newPlainText("BlackBox", text))

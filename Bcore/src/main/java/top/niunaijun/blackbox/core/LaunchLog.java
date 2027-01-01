@@ -45,6 +45,15 @@ public final class LaunchLog {
         }
     }
 
+    public static synchronized long clear() throws IOException {
+        if (file == null) throw new IOException("日志目录不可用");
+        try (RandomAccessFile out = new RandomAccessFile(file, "rw");
+             FileLock lock = out.getChannel().lock()) {
+            out.setLength(0);
+            return System.currentTimeMillis();
+        }
+    }
+
     public static synchronized String read() throws IOException {
         if (file == null) throw new IOException("日志目录不可用");
         if (!file.exists()) return "尚未记录分身启动，请先在黑盒中打开应用。";
