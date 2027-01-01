@@ -11,6 +11,7 @@ import java.io.File;
 import java.lang.reflect.Method;
 
 import top.niunaijun.blackbox.BlackBoxCore;
+import top.niunaijun.blackbox.utils.FilePicker;
 import top.niunaijun.blackbox.app.BActivityThread;
 import top.niunaijun.blackbox.fake.hook.MethodHook;
 import top.niunaijun.blackbox.fake.hook.ProxyMethod;
@@ -38,8 +39,15 @@ public class ActivityManagerCommonProxy {
     public static class StartActivity extends MethodHook {
         @Override
         protected Object hook(Object who, Method method, Object[] args) throws Throwable {
-            MethodParameterUtils.replaceFirstAppPkg(args);
             Intent intent = getIntent(args);
+            // Preserve the framework result token, request code and URI grants.
+            // A picker MIME filter can itself be the APK MIME type.
+            if (FilePicker.matches(intent)) {
+                args[1] = BlackBoxCore.getHostPkg();
+                if (BuildCompat.isR() && args[3] == intent) args[2] = null;
+                return method.invoke(who, args);
+            }
+            MethodParameterUtils.replaceFirstAppPkg(args);
             Slog.d(TAG, "Hook in : " + intent);
             assert intent != null;
             if (intent.getParcelableExtra("_B_|_target_") != null) {

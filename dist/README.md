@@ -1,4 +1,4 @@
-# BlackBox 2.2.0 测试安装包
+# BlackBox 2.2.1 测试安装包
 
 这两个 Debug 包包含 release/2.2.0 分支的启动兼容性修改。请根据分身应用的架构选择版本，手机也必须支持该架构。
 
@@ -23,7 +23,7 @@
 
 ## 2.2.0 测试重点
 
-版本代码为 13。请在 Android 13 上测试冷启动、加载原生库、图片文件名和分身用户间的数据隔离，并在 Android 10 上回归测试。
+版本代码为 14。请在 Android 13 上测试冷启动、加载原生库、图片文件名和分身用户间的数据隔离，并在 Android 10 上回归测试。
 
 - Pictures 沿用原有排除策略，保留完整路径。能否访问共享图片仍由系统权限决定。
 - 外部存储在进程初始化时不可用，分身会使用宿主内部的 blackbox/external 目录。恢复挂载后重启进程可能切回外部目录，两处文件不会自动同步。
@@ -36,3 +36,17 @@ mkdir -p build/path-tests
 javac -d build/path-tests Bcore/src/main/java/top/niunaijun/blackbox/utils/TrieTree.java tests/PathMappingTest.java
 java -cp build/path-tests PathMappingTest
 ```
+
+## 2.2.1 文件选择器回归检查
+
+使用 Android 13 分身应用触发下列操作，再在 Android 10 复测。确认操作结束后能返回原分身，取消操作不会创建文件或触发安装。
+
+| 操作 | 预期 |
+| --- | --- |
+| 从分身导入 PDF 或 APK | 系统打开文档选择器，选择 APK 时不会提前请求安装 |
+| 通过系统选择面板选择多张图片 | 返回所选项目，分身可通过系统授予的 URI 读取 |
+| 创建文档或选择文件夹 | 保留系统授权提示及返回结果 |
+| 按返回键取消 | 原页面保持可用 |
+| 正常分享文本、直接安装 APK | 保留原有流程 |
+
+系统拒绝启动或找不到选择器时，对应的启动请求会返回取消。诊断日志标签为 BlackBoxPicker。以上为真机测试步骤，尚未完成设备验证。

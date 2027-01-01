@@ -21,6 +21,7 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 
 import top.niunaijun.blackbox.BlackBoxCore;
+import top.niunaijun.blackbox.utils.FilePicker;
 import top.niunaijun.blackbox.app.BActivityThread;
 import top.niunaijun.blackbox.app.configuration.AppLifecycleCallback;
 import top.niunaijun.blackbox.utils.Reflector;
@@ -365,61 +366,61 @@ public class BaseInstrumentationDelegate extends Instrumentation {
     }
 
     public ActivityResult execStartActivity(Context context, IBinder binder, IBinder binder1, Activity activity, Intent intent, int i, Bundle bundle) throws Throwable {
-        return invokeExecStartActivity(mBaseInstrumentation,
+        return dispatchStart(intent, invokeExecStartActivity(mBaseInstrumentation,
                 Context.class,
                 IBinder.class,
                 IBinder.class,
                 Activity.class,
                 Intent.class,
                 Integer.TYPE,
-                Bundle.class).callByCaller(mBaseInstrumentation, new Object[]{context, binder, binder1, activity, intent, i, bundle});
+                Bundle.class), new Object[]{context, binder, binder1, activity, intent, i, bundle});
     }
 
     public ActivityResult execStartActivity(Context context, IBinder binder, IBinder binder1, String str, Intent intent, int i, Bundle bundle) throws Throwable {
-        return invokeExecStartActivity(mBaseInstrumentation,
+        return dispatchStart(intent, invokeExecStartActivity(mBaseInstrumentation,
                 Context.class,
                 IBinder.class,
                 IBinder.class,
                 String.class,
                 Intent.class,
                 Integer.TYPE,
-                Bundle.class).callByCaller(mBaseInstrumentation, new Object[]{context, binder, binder1, str, intent, i, bundle});
+                Bundle.class), new Object[]{context, binder, binder1, str, intent, i, bundle});
     }
 
     public ActivityResult execStartActivity(Context context, IBinder binder, IBinder binder1, Fragment fragment, Intent intent, int i) throws Throwable {
-        return invokeExecStartActivity(mBaseInstrumentation,
+        return dispatchStart(intent, invokeExecStartActivity(mBaseInstrumentation,
                 Context.class,
                 IBinder.class,
                 IBinder.class,
                 Fragment.class,
                 Intent.class,
-                Integer.TYPE).callByCaller(mBaseInstrumentation, new Object[]{context, binder, binder1, fragment, intent, i});
+                Integer.TYPE), new Object[]{context, binder, binder1, fragment, intent, i});
     }
 
     public ActivityResult execStartActivity(Context context, IBinder binder, IBinder binder1, Activity activity, Intent intent, int i) throws Throwable {
-        return invokeExecStartActivity(mBaseInstrumentation,
+        return dispatchStart(intent, invokeExecStartActivity(mBaseInstrumentation,
                 Context.class,
                 IBinder.class,
                 IBinder.class,
                 Activity.class,
                 Intent.class,
-                Integer.TYPE).callByCaller(mBaseInstrumentation, new Object[]{context, binder, binder1, activity, intent, i});
+                Integer.TYPE), new Object[]{context, binder, binder1, activity, intent, i});
     }
 
     public ActivityResult execStartActivity(Context context, IBinder binder, IBinder binder1, Fragment fragment, Intent intent, int i, Bundle bundle) throws Throwable {
-        return invokeExecStartActivity(mBaseInstrumentation,
+        return dispatchStart(intent, invokeExecStartActivity(mBaseInstrumentation,
                 Context.class,
                 IBinder.class,
                 IBinder.class,
                 Fragment.class,
                 Intent.class,
                 Integer.TYPE,
-                Bundle.class).callByCaller(mBaseInstrumentation, new Object[]{context, binder, binder1, fragment, intent, i, bundle});
+                Bundle.class), new Object[]{context, binder, binder1, fragment, intent, i, bundle});
     }
 
     @TargetApi(Build.VERSION_CODES.JELLY_BEAN_MR1)
     public ActivityResult execStartActivity(Context context, IBinder iBinder, IBinder iBinder2, Activity activity, Intent intent, int i, Bundle bundle, UserHandle userHandle) throws Throwable {
-        return invokeExecStartActivity(mBaseInstrumentation,
+        return dispatchStart(intent, invokeExecStartActivity(mBaseInstrumentation,
                 Context.class,
                 IBinder.class,
                 IBinder.class,
@@ -427,7 +428,17 @@ public class BaseInstrumentationDelegate extends Instrumentation {
                 Intent.class,
                 Integer.TYPE,
                 Bundle.class,
-                UserHandle.class).callByCaller(mBaseInstrumentation, new Object[]{context, iBinder, iBinder2, activity, intent, i, bundle, userHandle});
+                UserHandle.class), new Object[]{context, iBinder, iBinder2, activity, intent, i, bundle, userHandle});
+    }
+
+    private ActivityResult dispatchStart(Intent intent, Reflector method, Object[] args) throws Exception {
+        try {
+            return method.callByCaller(mBaseInstrumentation, args);
+        } catch (Exception e) {
+            if (!FilePicker.unavailable(e) || !FilePicker.matches(intent)) throw e;
+            android.util.Log.w("BlackBoxPicker", "Picker unavailable: " + intent.getAction(), e);
+            return new ActivityResult(Activity.RESULT_CANCELED, null);
+        }
     }
 
     private static Reflector invokeExecStartActivity(Object obj, Class<?>... args) throws NoSuchMethodException {
