@@ -8,12 +8,9 @@ import android.content.ContextWrapper;
 
 import black.android.app.BRContextImpl;
 import black.android.app.BRContextImplKitkat;
-import black.android.content.AttributionSourceStateContext;
 import black.android.content.BRAttributionSource;
-import black.android.content.BRAttributionSourceState;
 import black.android.content.BRContentResolver;
 import top.niunaijun.blackbox.BlackBoxCore;
-import top.niunaijun.blackbox.app.BActivityThread;
 
 /**
  * Created by Milk on 3/31/21.
@@ -26,16 +23,20 @@ import top.niunaijun.blackbox.app.BActivityThread;
 public class ContextCompat {
     public static final String TAG = "ContextCompat";
 
-    public static void fixAttributionSourceState(Object obj, int uid) {
-        Object mAttributionSourceState;
-        if (obj != null && BRAttributionSource.get(obj)._check_mAttributionSourceState() != null) {
-            mAttributionSourceState = BRAttributionSource.get(obj).mAttributionSourceState();
-
-            AttributionSourceStateContext attributionSourceStateContext = BRAttributionSourceState.get(mAttributionSourceState);
-            attributionSourceStateContext._set_packageName(BlackBoxCore.getHostPkg());
-            attributionSourceStateContext._set_uid(uid);
-            fixAttributionSourceState(BRAttributionSource.get(obj).getNext(), uid);
-        }
+    // ContentResolver may reuse its Context's source across requests. Never edit it
+    // in place or rewrite downstream attribution. Use the actual host Context for
+    // direct provider calls made by this process.
+    public static Object providerSource(Object source) {
+        if (source == null || !BuildCompat.isS()
+                || !"android.content.AttributionSource".equals(source.getClass().getName()))
+            return source;
+        if (BRAttributionSource.get(source).getNext() != null) return source;
+        Context host = BlackBoxCore.getContext();
+        for (int depth = 0; host instanceof ContextWrapper && depth < 10; depth++)
+            host = ((ContextWrapper) host).getBaseContext();
+        if (host == null || host instanceof ContextWrapper) return source;
+        Object actual = BRContextImpl.get(host).getAttributionSource();
+        return actual != null ? actual : source;
     }
 
     public static void fix(Context context) {
@@ -68,9 +69,6 @@ public class ContextCompat {
             BRContextImplKitkat.get(context)._set_mOpPackageName(BlackBoxCore.getHostPkg());
             BRContentResolver.get(context.getContentResolver())._set_mPackageName(BlackBoxCore.getHostPkg());
 
-            if (BuildCompat.isS()) {
-                fixAttributionSourceState(BRContextImpl.get(context).getAttributionSource(), BActivityThread.getBUid());
-            }
         } catch (Exception e) {
             e.printStackTrace();
         }
