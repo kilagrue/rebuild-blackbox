@@ -1,6 +1,7 @@
 package top.niunaijun.blackbox.fake.service.context.providers;
 
 import android.os.IInterface;
+import top.niunaijun.blackbox.storage.VirtualDownloads;
 
 import java.lang.reflect.Method;
 
@@ -49,6 +50,8 @@ public class ContentProviderStub extends ClassInvocationStub implements BContent
         if ("asBinder".equals(method.getName())) {
             return method.invoke(mBase, args);
         }
+        Object download = VirtualDownloads.dispatch(method.getName(), args);
+        if (download != VirtualDownloads.UNHANDLED) return download;
         if (args != null && args.length > 0) {
             Object arg = args[0];
             if (arg instanceof String) {

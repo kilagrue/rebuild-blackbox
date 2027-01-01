@@ -1,6 +1,6 @@
-# BlackBox 2.4.1 测试安装包
+# BlackBox 2.4.2 测试安装包
 
-这两个 Debug 包包含 release/2.4.1 分支的启动兼容性修改。请根据分身应用的架构选择版本，手机也必须支持该架构。
+这两个 Debug 包包含 release/2.4.2 分支的启动兼容性修改。请根据分身应用的架构选择版本，手机也必须支持该架构。
 
 | 文件 | 应用架构 | 宿主包名 |
 | --- | --- | --- |
@@ -23,7 +23,7 @@
 
 ## 2.2.0 测试重点
 
-版本代码为 19。请在 Android 13 上测试冷启动、加载原生库、图片文件名和分身用户间的数据隔离，并在 Android 10 上回归测试。
+版本代码为 20。请在 Android 13 上测试冷启动、加载原生库、图片文件名和分身用户间的数据隔离，并在 Android 10 上回归测试。
 
 - 从 2.2.3 起，Pictures 与其他目录一样映射至虚拟磁盘。
 - 外部存储在进程初始化时不可用，分身会使用宿主内部的 blackbox/external 目录。恢复挂载后重启进程可能切回外部目录，两处文件不会自动同步。
@@ -70,7 +70,7 @@ java -cp build/path-tests PathMappingTest
 
 ## 附属测试工具
 
-[工具☆黑盒测试员 1.2.0](BlackBoxTester-debug.apk) · [工程及对照测试方法](../top.rebuild.blackbox-tester/README.md)
+[工具☆黑盒测试员 1.2.1](BlackBoxTester-debug.apk) · [工程及对照测试方法](../top.rebuild.blackbox-tester/README.md)
 
 ## 2.3.0 虚拟磁盘选择器
 
@@ -94,3 +94,9 @@ java -cp build/path-tests PathMappingTest
 ## 2.4.1 目录类型查询
 
 修复 Android 13 上 File.isDirectory() 和 File.isFile() 查询未使用重定向路径的问题。覆盖安装对应架构的黑盒，重新启动分身，再用测试员 1.1.1 复测 14–18。已有目录应显示“是目录=true、是普通文件=false”，并完成临时文件写入、回读及类型检查。旧测试员 1.1.0 也可验证写入与回读。
+
+## 2.4.2 虚拟下载写入
+
+分身通过 MediaStore.Downloads 的 external 或 external_primary 集合插入下载时，在虚拟 Download 及其子目录创建文件，重名自动编号。返回的 content://media/blackbox-downloads/ URI 仅支持同一进程内的文件读写和无条件单项删除，不写入设备媒体库。进程退出后 URI 失效，文件本身仍保留。暂不支持持久 URI、媒体库查询、更新、批量操作或跨进程分享。其他 MediaStore 集合仍需单独验证。
+
+用测试员 1.2.1 在盒内外分别跑 11–13。盒内 12 应在虚拟盘完成 URI 与路径互读并删除 1 项。盒外 11 的两个旧路径可能出现黄灯，13 使用真实 PNG 验证直接写入。

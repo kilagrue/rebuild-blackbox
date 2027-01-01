@@ -1,6 +1,6 @@
 # 工具☆黑盒测试员
 
-独立 Android 应用，版本 1.2.0。工程名为 top.rebuild.blackbox-tester，安装包名为 top.rebuild.blackbox_tester。无原生库，不申请网络或广泛存储权限。
+独立 Android 应用，版本 1.2.1。工程名为 top.rebuild.blackbox-tester，安装包名为 top.rebuild.blackbox_tester。无原生库，不申请网络或广泛存储权限。
 
 [下载 Debug APK](../dist/BlackBoxTester-debug.apk)
 
@@ -30,3 +30,5 @@
 警告整条显示为琥珀黄，报错整条显示为亮红色，复制全部仍输出纯文本。
 
 每项右侧的状态灯记录本次会话最近一次测试。灰黑为未测试，白为运行中，黄为有警告，红为有报错，绿为完全正常。报错优先于警告。取消选择回到未测试，清空日志保留灯色，重测只更新当前项。
+
+1.2.1 中，第 11 项将 /mnt/sdcard 和 /storage/emulated/legacy 不可用记为警告并保留异常。第 12 项对照 URI 和下载路径读取结果，检查清理数量。第 13 项在 Pictures 直接创建并回读 PNG。

@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.content.*;
 import android.database.Cursor;
 import android.graphics.Typeface;
+import android.graphics.Bitmap;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.*;
@@ -87,7 +88,7 @@ public class MainActivity extends Activity {
         test("下载目录 · 系统 API 写入", () -> probe(downloads()));
         test("下载目录 · 多路径互读", this::aliases);
         test("下载目录 · MediaStore 写入", this::media);
-        test("图片目录 · 写入与回读", () -> probe(Environment.getExternalStoragePublicDirectory("Pictures")));
+        test("图片目录 · 写入与回读", () -> probe(Environment.getExternalStoragePublicDirectory("Pictures"), true));
         test("内部文件目录", () -> probe(getFilesDir()));
         test("内部缓存目录", () -> probe(getCacheDir()));
         test("外部文件目录", () -> probe(getExternalFilesDir(null)));
@@ -379,16 +380,38 @@ public class MainActivity extends Activity {
     private void media() throws Exception {
         if (Build.VERSION.SDK_INT < 29) throw new IOException("需要 Android 10+");
         ContentValues values = new ContentValues();
-        values.put(MediaStore.MediaColumns.DISPLAY_NAME, filename());
+        String name = filename();
+        values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
         values.put(MediaStore.MediaColumns.MIME_TYPE, "text/plain");
         values.put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/");
         Uri uri = resolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
         if (uri == null) throw new IOException("MediaStore 创建失败");
-        try { writeUri(uri); }
-        finally { log(动作, "清理 MediaStore 条目 " + resolver().delete(uri, null, null)); }
+        try {
+            writeUri(uri);
+            File file = new File(downloads(), name);
+            if (!sample(resolver().openInputStream(uri)).equals(sample(new FileInputStream(file))))
+                throw new IOException("Download 路径与 URI 内容不同");
+            log("路径与 URI 内容一致 " + file);
+        } finally {
+            int deleted = resolver().delete(uri, null, null);
+            log(deleted == 1 ? 动作 : 警告, "清理 MediaStore 条目 " + deleted);
+        }
     }
 
-    private void probe(File dir) throws Exception {
+    private void probe(File dir) throws Exception { probe(dir, false); }
+
+    private byte[] png() throws IOException {
+        Bitmap image = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888);
+        try {
+            image.eraseColor(0xFF00776F);
+            ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+            if (!image.compress(Bitmap.CompressFormat.PNG, 100, buffer))
+                throw new IOException("PNG 编码失败");
+            return buffer.toByteArray();
+        } finally { image.recycle(); }
+    }
+
+    private void probe(File dir, boolean picture) throws Exception {
         if (dir == null) throw new IOException("目录不可用");
         boolean exists = dir.exists();
         boolean directory = dir.isDirectory();
@@ -400,9 +423,9 @@ public class MainActivity extends Activity {
                 throw new IOException((dir.exists() ? "路径存在但未识别为目录" : "无法创建目录") + " " + dir);
             }
         }
-        File file = File.createTempFile("BBTest", ".txt", dir);
+        File file = File.createTempFile("BBTest", picture ? ".png" : ".txt", dir);
         try {
-            byte[] marker = filename().getBytes("UTF-8");
+            byte[] marker = picture ? png() : filename().getBytes("UTF-8");
             try (FileOutputStream out = new FileOutputStream(file)) { out.write(marker); }
             if (!sample(new ByteArrayInputStream(marker)).equals(sample(new FileInputStream(file))))
                 throw new IOException("回读不同");
@@ -424,7 +447,11 @@ public class MainActivity extends Activity {
                 File candidate = new File(root + "/Download", file.getName());
                 try { boolean same = expected.equals(sample(new FileInputStream(candidate)));
                     log(same ? 信息 : 警告, root + (same ? "  一致" : "  不同")); }
-                catch (Exception e) { log(报错, root + "  " + e); }
+                catch (Exception e) {
+                    boolean legacy = root.equals("/mnt/sdcard") || root.equals("/storage/emulated/legacy");
+                    boolean unavailable = e instanceof FileNotFoundException || e instanceof SecurityException;
+                    log(legacy && unavailable ? 警告 : 报错, root + "  " + e);
+                }
             }
         } finally { if (!file.delete()) log(警告, "清理失败 " + file); }
     }
