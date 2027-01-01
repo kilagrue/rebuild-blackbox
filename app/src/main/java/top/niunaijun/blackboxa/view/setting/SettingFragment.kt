@@ -27,6 +27,10 @@ class SettingFragment : PreferenceFragmentCompat() {
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         setPreferencesFromResource(R.xml.setting, rootKey)
 
+        findPreference<Preference>("launch_log")?.setOnPreferenceClickListener {
+            (requireActivity() as SettingActivity).showLaunchLog()
+            true
+        }
         xpEnable = findPreference("xp_enable")!!
         xpEnable.isChecked = BlackBoxCore.get().isXPEnable
 

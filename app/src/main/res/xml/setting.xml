@@ -17,6 +17,7 @@
     </PreferenceCategory>
 
     <PreferenceCategory app:title="@string/other">
+        <Preference app:key="launch_log" app:title="启动诊断日志" app:summary="查看、复制或保存最近的分身启动记录" />
 
         <Preference
                 android:key="gms_manager"

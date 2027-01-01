@@ -1,5 +1,6 @@
 package top.niunaijun.blackbox.app;
 
+import top.niunaijun.blackbox.core.LaunchLog;
 import android.app.Activity;
 import android.app.Application;
 import android.app.Instrumentation;
@@ -303,6 +304,7 @@ public class BActivityThread extends IBActivityThread.Stub {
         } catch (Throwable ignored) {
         }
 
+        LaunchLog.record("Bind: package lookup, SDK " + Build.VERSION.SDK_INT + ", " + processName);
         Log.d(TAG, "Bind: package lookup, SDK " + Build.VERSION.SDK_INT + ", " + processName);
         PackageInfo packageInfo = BlackBoxCore.getBPackageManager().getPackageInfo(packageName, PackageManager.GET_PROVIDERS, BActivityThread.getUserId());
         if (packageInfo == null || packageInfo.applicationInfo == null) {
@@ -316,6 +318,7 @@ public class BActivityThread extends IBActivityThread.Stub {
 
         Object boundApplication = BRActivityThread.get(BlackBoxCore.mainThread()).mBoundApplication();
 
+        LaunchLog.record("Bind: create package context");
         Log.d(TAG, "Bind: create package context");
         Context packageContext = createPackageContext(applicationInfo);
         Object loadedApk = BRContextImpl.get(packageContext).mPackageInfo();
@@ -347,6 +350,7 @@ public class BActivityThread extends IBActivityThread.Stub {
             BRCompatibility.get().setTargetSdkVersion(applicationInfo.targetSdkVersion);
         }
 
+        LaunchLog.record("Bind: initialize native runtime");
         Log.d(TAG, "Bind: initialize native runtime");
         NativeCore.init(Build.VERSION.SDK_INT);
         IOCore.get().enableRedirect(packageContext);
@@ -382,6 +386,7 @@ public class BActivityThread extends IBActivityThread.Stub {
         Application application;
         try {
             onBeforeCreateApplication(packageName, processName, packageContext);
+            LaunchLog.record("Bind: create Application");
             Log.d(TAG, "Bind: create Application");
             application = BRLoadedApk.get(loadedApk).makeApplication(false, null);
             if (application == null) {
@@ -396,6 +401,7 @@ public class BActivityThread extends IBActivityThread.Stub {
             onBeforeApplicationOnCreate(packageName, processName, application);
             AppInstrumentation.get().callApplicationOnCreate(application);
             onAfterApplicationOnCreate(packageName, processName, application);
+            LaunchLog.record("Bind: Application.onCreate completed");
             Log.d(TAG, "Bind: Application.onCreate completed");
 
             HookManager.get().checkEnv(HCallbackProxy.class);
@@ -424,6 +430,7 @@ public class BActivityThread extends IBActivityThread.Stub {
                         installProvider(BlackBoxCore.mainThread(), context, providerInfo, null);
                     }
                 } catch (Throwable failure) {
+                    LaunchLog.record("Provider: " + providerInfo.name, failure);
                     Log.w(TAG, "Bind: provider initialization failed: " + providerInfo.name, failure);
                 }
             }

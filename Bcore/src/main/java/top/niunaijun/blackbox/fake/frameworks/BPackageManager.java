@@ -1,5 +1,6 @@
 package top.niunaijun.blackbox.fake.frameworks;
 
+import top.niunaijun.blackbox.core.LaunchLog;
 import android.content.ComponentName;
 import android.util.Log;
 import android.content.Intent;
@@ -50,6 +51,7 @@ public class BPackageManager extends BlackManager<IBPackageManagerService> {
             ActivityInfo entry = LaunchEntry.select(packageName, matches);
             if (entry == null) continue;
             // Keep the alias in the Intent. ActivityThread resolves its targetActivity.
+            LaunchLog.record("Entry " + entry.name + " target=" + entry.targetActivity);
             Log.d("BlackBoxLaunch", "user=" + userId + " entry=" + entry.name
                     + " target=" + entry.targetActivity);
             return intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK).setClassName(packageName, entry.name);

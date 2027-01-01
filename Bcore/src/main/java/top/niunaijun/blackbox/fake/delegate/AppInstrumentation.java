@@ -1,5 +1,6 @@
 package top.niunaijun.blackbox.fake.delegate;
 
+import top.niunaijun.blackbox.core.LaunchLog;
 import android.app.Activity;
 import android.app.Application;
 import android.app.Instrumentation;
@@ -102,6 +103,7 @@ public final class AppInstrumentation extends BaseInstrumentationDelegate implem
     }
 
     private void checkActivity(Activity activity) {
+        LaunchLog.record("callActivityOnCreate: " + activity.getClass().getName());
         Log.d(TAG, "callActivityOnCreate: " + activity.getClass().getName());
         HackAppUtils.enableQQLogOutput(activity.getPackageName(), activity.getClassLoader());
         checkHCallback();
