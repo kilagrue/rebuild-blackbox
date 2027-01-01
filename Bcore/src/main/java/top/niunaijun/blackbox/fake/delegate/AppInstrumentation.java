@@ -130,7 +130,7 @@ public final class AppInstrumentation extends BaseInstrumentationDelegate implem
         BActivityThread.currentActivityThread().loadXposed(context);
         LaunchLog.record("Bind: instantiate and attach Application");
         try {
-            return super.newApplication(cl, className, context);
+            return super.newApplication(cl, className, WebDirectoryContext.wrap(context));
         } catch (Throwable failure) {
             // Capture the original cause before LoadedApk and reflection wrap it.
             LaunchLog.record("Bind: Application instantiation or attach failed", failure);

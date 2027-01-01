@@ -16,7 +16,7 @@ public final class VirtualPaths {
     }
 
     public enum Mode {
-        OFF, ALL, INFO, CONTEXT, CACHE, WEB_CANONICAL, CANONICAL;
+        OFF, ALL, WEB_DIR, FILES, INFO, CONTEXT, CACHE, WEB_CANONICAL, CANONICAL;
 
         public static Mode parse(String value) {
             for (Mode mode : values()) if (mode.name().equals(value)) return mode;
@@ -24,6 +24,16 @@ public final class VirtualPaths {
         }
     }
     public final Mode mode;
+    // ContextImpl.getDir builds app_<name> without calling canonicalize().
+    // Only the current process suffix and the unsuffixed WebView name qualify.
+    public String applicationDir(String input, String name, String suffix) {
+        if (mode != Mode.WEB_DIR || !("webview".equals(name) || (suffix != null
+                && suffix.indexOf('/') < 0 && ("webview_" + suffix).equals(name)))) return input;
+        String child = "/app_" + name;
+        if (!(data + child).equals(input) && !(device + child).equals(input)) return input;
+        return backing(input);
+    }
+
 
     public VirtualPaths(int androidUser, String pkg, String disk, String ce, String de, String libs) {
         this(androidUser, pkg, disk, ce, de, libs, false);

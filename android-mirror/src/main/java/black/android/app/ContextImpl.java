@@ -19,6 +19,8 @@ public interface ContextImpl {
 
     @BField
     java.io.File mCacheDir();
+    @BField
+    java.io.File mFilesDir();
 
     @BField
     String mBasePackageName();

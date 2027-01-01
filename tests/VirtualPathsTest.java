@@ -40,6 +40,20 @@ public class VirtualPathsTest {
         if (Mode.parse("unknown") != Mode.OFF || Mode.parse(null) != Mode.OFF) throw new AssertionError();
         for (Mode mode : Mode.values()) {
             VirtualPaths probe = new VirtualPaths(10, "org.sample", disk, ce, de, null, mode);
+            String processSuffix = "3:org.sample:main";
+            for (String name : new String[]{"webview", "webview_" + processSuffix}) {
+                String child = "/app_" + name;
+                check((mode == Mode.WEB_DIR ? ce : v.data) + child,
+                        probe.applicationDir(v.data + child, name, processSuffix));
+                check((mode == Mode.WEB_DIR ? de : v.device) + child,
+                        probe.applicationDir(v.device + child, name, processSuffix));
+            }
+            for (String name : new String[]{"webviewX", "webview_4:org.sample:main", "other", "webview/../files"}) {
+                String path = v.data + "/app_" + name;
+                check(path, probe.applicationDir(path, name, processSuffix));
+            }
+            check(v.data, probe.applicationDir(v.data, "webview", processSuffix));
+            check(v.external, probe.applicationDir(v.external, "webview", processSuffix));
             boolean all = mode == Mode.ALL;
             boolean canonical = all || mode == Mode.CANONICAL;
             check(all || mode == Mode.INFO ? ce : v.data, probe.present(ce, Mode.INFO));
