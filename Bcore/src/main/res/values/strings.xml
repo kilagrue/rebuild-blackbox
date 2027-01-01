@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="black_box_service_name">:black</string>
+    <string name="black_box_launch_failed">Clone launch failed. Check the device log for details.</string>
 </resources>

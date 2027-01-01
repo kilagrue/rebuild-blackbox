@@ -92,7 +92,13 @@ public class BProcessManagerService implements ISystemService {
             mPidsSelfLocked.add(app);
 
             mProcessMap.put(buid, bProcess);
-            if (!initAppProcessL(app)) {
+            boolean initialized = false;
+            try {
+                initialized = initAppProcessL(app);
+            } catch (RuntimeException e) {
+                Log.e(TAG, "Process initialization failed: " + processName, e);
+            }
+            if (!initialized) {
                 //init process fail
                 bProcess.remove(processName);
                 mPidsSelfLocked.remove(app);
@@ -160,8 +166,13 @@ public class BProcessManagerService implements ISystemService {
         Bundle bundle = new Bundle();
         bundle.putParcelable(AppConfig.KEY, appConfig);
         Bundle init = ProviderCall.callSafely(record.getProviderAuthority(), "_Black_|_init_process_", null, bundle);
+        if (init == null) {
+            Log.e(TAG, "No initialization reply from " + record.getProviderAuthority());
+            return false;
+        }
         IBinder appThread = BundleCompat.getBinder(init, "_Black_|_client_");
         if (appThread == null || !appThread.isBinderAlive()) {
+            Log.e(TAG, "Missing or dead client binder: " + record.processName);
             return false;
         }
         attachClientL(record, appThread);
