@@ -105,7 +105,10 @@ class BlackBoxLoader {
 
             override fun privatePathMode(packageName: String): String {
                 val prefs = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context)
-                if (packageName != prefs.getString("native_private_package", "")?.trim()) return "OFF"
+                val overridePackage = prefs.getString("native_private_package", "")?.trim()
+                if (overridePackage.isNullOrEmpty() || packageName != overridePackage) {
+                    return if (prefs.getBoolean("auto_web_dir", true)) "WEB_DIR" else "OFF"
+                }
                 return prefs.getString("native_private_mode", "ALL") ?: "OFF"
             }
 

@@ -112,7 +112,12 @@ public class MainActivity extends Activity {
                 + "\ndata " + getApplicationInfo().dataDir + "\n外部 " + Environment.getExternalStorageDirectory()
                 + "\n下载 " + downloads() + "\n挂载 " + Environment.getExternalStorageState()));
         test("外部绝对路径 · SQLite 中文目录", this::sqliteExternal);
-        button("WebView · 离线页面与存储", v -> run("WebView", this::probeWeb));
+        button("WebView · 离线页面与存储", v -> run("WebView", () -> probeWeb(null, false)));
+        for (String slot : new String[]{"A", "B"}) {
+            button("WebView · 写入隔离标记 " + slot, v -> run("写入", () -> probeWeb(slot, true)));
+            button("WebView · 重启后验证 " + slot, v -> run("验证", () -> probeWeb(slot, false)));
+        }
+        button("WebView · 清除隔离标记", v -> run("清除", () -> probeWeb("clear", false)));
         if (active != null && !waiting) {
             log(警告, "界面重建，测试中断");
             finishLog();
@@ -202,12 +207,33 @@ public class MainActivity extends Activity {
         finishLog();
     }
 
-    private void probeWeb() {
+    // Both users must use the same origin and key to expose shared storage.
+    static String markerScript(String slot, boolean write) {
+        String action;
+        if ("clear".equals(slot)) {
+            action = "s.removeItem(k);return s.getItem(k)===null?'ok':'清除失败';";
+        } else {
+            action = "var id='" + slot + "',session='" + SESSION + "';"
+                    + "if(v!==null && v.split(':')[0]!==id)return '发现不同用户标记，未覆盖';"
+                    + (write ? "s.setItem(k,id+':'+session);return s.getItem(k)===id+':'+session?'ok':'写入失败';"
+                    : "if(!v || !v.split(':')[1])return '缺少标记';"
+                    + "return v===id+':'+session?'请重启进程后验证':'ok';");
+        }
+        return "(function(){try{if(document.title!=='BBTest')return '页面异常';"
+                + "var s=localStorage,k='bbIsolationV1',v=s.getItem(k);" + action
+                + "}catch(e){return String(e);}})()";
+    }
+
+    private static final String SESSION = java.util.UUID.randomUUID().toString();
+
+    private void probeWeb(String slot, boolean write) {
         if (!hasWindowFocus()) throw new IllegalStateException("测试窗口未获得焦点");
-        log("前台查询剪贴板描述");
-        ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-        clipboard.getPrimaryClipDescription(); // Empty clipboard is valid. Never log its contents.
-        log("剪贴板描述查询完成，初始化 WebView");
+        if (slot == null) {
+            log("前台查询剪贴板描述");
+            ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            clipboard.getPrimaryClipDescription(); // Empty clipboard is valid. Never log its contents.
+        }
+        log("初始化 WebView");
         WebView view = probeView = new WebView(this);
         try {
             log("内核 " + view.getSettings().getUserAgentString());
@@ -218,6 +244,20 @@ public class MainActivity extends Activity {
                     if (source != probeView) return;
                     if (!source.isAttachedToWindow() || !source.hasWindowFocus()) {
                         endWeb(source, "WebView 未获得窗口焦点");
+                        return;
+                    }
+                    if (slot != null) {
+                        source.evaluateJavascript(markerScript(slot, write), result -> {
+                            if (source != probeView) return;
+                            if ("\"ok\"".equals(result)) {
+                                log("clear".equals(slot) ? "测试标记已清除" :
+                                        (write ? "写入并回读标记 " : "跨进程回读标记一致 ") + slot);
+                                releaseWeb();
+                                finishLog();
+                            } else {
+                                endWeb(source, "隔离标记检查失败 " + result);
+                            }
+                        });
                         return;
                     }
                     log("页面已加载，验证脚本与 localStorage");

@@ -1,6 +1,6 @@
-# BlackBox 2.4.17 测试安装包
+# BlackBox 2.4.18 测试安装包
 
-这两个 Debug 包包含 release/2.4.17 分支的启动兼容性修改。请根据分身应用的架构选择版本，手机也必须支持该架构。
+这两个 Debug 包包含 release/2.4.18 分支的启动兼容性修改。请根据分身应用的架构选择版本，手机也必须支持该架构。
 
 | 文件 | 应用架构 | 宿主包名 |
 | --- | --- | --- |
@@ -24,7 +24,7 @@
 
 ## 2.2.0 测试重点
 
-版本代码为 35。请在 Android 13 上测试冷启动、加载原生库、图片文件名和分身用户间的数据隔离，并在 Android 10 上回归测试。
+版本代码为 36。请在 Android 13 上测试冷启动、加载原生库、图片文件名和分身用户间的数据隔离，并在 Android 10 上回归测试。
 
 - 从 2.2.3 起，Pictures 与其他目录一样映射至虚拟磁盘。
 - 外部存储在进程初始化时不可用，分身会使用宿主内部的 blackbox/external 目录。恢复挂载后重启进程可能切回外部目录，两处文件不会自动同步。
@@ -71,7 +71,7 @@ java -cp build/path-tests PathMappingTest
 
 ## 附属测试工具
 
-[工具☆黑盒测试员 1.4.1](BlackBoxTester-debug.apk) · [工程及对照测试方法](../top.rebuild.blackbox-tester/README.md)
+[工具☆黑盒测试员 1.5.0](BlackBoxTester-debug.apk) · [工程及对照测试方法](../top.rebuild.blackbox-tester/README.md)
 
 ## 2.3.0 虚拟磁盘选择器
 
@@ -183,3 +183,9 @@ Android 12 及以上版本中，分身 Context 直接调用系统服务时使用
 保留原包名和模式。优先选择「仅 WebView 目录（Application.getDir）」，强行停止黑盒再启动。WEB_DIR 仅在 Application.getDir 返回当前分身的 app_webview 或当前进程对应的带后缀目录时，向调用者返回该目录的实际宿主路径。日志出现 Application.getDir mapped 表示命中。此模式按目录名称匹配，应用自身也可能查询到该路径。它不覆盖直接使用 Activity 或其他 Context 的调用。
 
 若仍黑屏，单独试「仅文件目录（files）」即 FILES。此模式对经过 ContextCompat 初始化的分身 Context 设置实际 files 目录。两项均仅建议用于可信包名。可切回 CONTEXT 恢复原配置。
+
+## 2.4.18 自动兼容 WebView 目录
+
+默认启用 WEB_DIR。指定包名的手动模式优先，清空包名恢复自动设置。应用可通过 Application.getDir 查询自身 WebView 目录的实际宿主路径。可在设置 → 其他关闭自动兼容，修改后强行停止黑盒再启动。保留各用户原有目录及进程后缀，未迁移数据。
+
+测试员 1.5.0 支持跨进程持久化和双用户对照。用户 0 写 A，用户 1 写 B，等待几秒后强行停止黑盒，再分别验证 A、B。详细步骤见测试员 README。

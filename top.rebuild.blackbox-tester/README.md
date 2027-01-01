@@ -1,6 +1,6 @@
 # 工具☆黑盒测试员
 
-独立 Android 应用，版本 1.4.1。工程名为 top.rebuild.blackbox-tester，安装包名为 top.rebuild.blackbox_tester。无原生库，不申请网络或广泛存储权限。
+独立 Android 应用，版本 1.5.0。工程名为 top.rebuild.blackbox-tester，安装包名为 top.rebuild.blackbox_tester。无原生库，不申请网络或广泛存储权限。
 
 [下载 Debug APK](../dist/BlackBoxTester-debug.apk)
 
@@ -36,3 +36,12 @@
 第 21 项按 Android 主用户的绝对路径测试自身 Android/data/包名/files/数据库测试 下的 SQLite 文件。使用随机文件名，校验写入、关闭、普通文件访问和只读重开后清理本次测试库。不会打开其他应用的数据库。
 
 WebView 离线测试先在前台查询剪贴板描述（不读取正文、不记录描述），再把 WebView 挂到窗口并加载固定 HTML，验证脚本执行与 localStorage 写入回读，完成后删除测试键。无需访问网络。
+
+## WebView 持久化与隔离
+
+1. 在两个虚拟用户中安装测试员。用户 0 点「写入隔离标记 A」，用户 1 点「写入隔离标记 B」。每次成功后等几秒让 WebView 落盘。
+2. 强行停止黑盒并重新打开。在用户 0 点「重启后验证 A」，用户 1 点「重启后验证 B」。两边均通过才完成对照。仅写入成功不能证明隔离。
+3. 两组共用同一离线来源和 localStorage 键，标记中含随机进程标识。发现不同组标记时拒绝覆盖。A、B 由测试者分配，不自动读取虚拟用户编号。
+4. 如需重测或调换组别，在每个用户中点「清除隔离标记」。只删除本项测试键。
+
+在仓库根目录运行 sh tests/web/markers.sh 可用 JDK 和 Node.js 验证标记脚本逻辑。真机测试仍需按以上步骤执行。
