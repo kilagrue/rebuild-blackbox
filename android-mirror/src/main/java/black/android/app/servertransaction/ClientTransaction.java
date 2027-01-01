@@ -10,6 +10,9 @@ import top.niunaijun.blackreflection.annotation.BField;
 @BClassName("android.app.servertransaction.ClientTransaction")
 public interface ClientTransaction {
     @BField
+    List<Object> mTransactionItems();
+
+    @BField
     List<Object> mActivityCallbacks();
 
     @BField

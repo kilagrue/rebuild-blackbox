@@ -4,6 +4,7 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ServiceInfo;
+import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Message;
@@ -107,10 +108,16 @@ public class HCallbackProxy implements IInjectHook, Handler.Callback {
     }
 
     private Object getLaunchActivityItem(Object clientTransaction) {
-        List<Object> mActivityCallbacks = BRClientTransaction.get(clientTransaction).mActivityCallbacks();
+        List<Object> items = Build.VERSION.SDK_INT >= 35
+                ? BRClientTransaction.get(clientTransaction).mTransactionItems() : null;
+        if (items == null) {
+            items = BRClientTransaction.get(clientTransaction).mActivityCallbacks();
+        }
+        // Lifecycle-only transactions may have no callbacks.
+        if (items == null || items.isEmpty()) return null;
 
-        for (Object obj : mActivityCallbacks) {
-            if (BRLaunchActivityItem.getRealClass().getName().equals(obj.getClass().getCanonicalName())) {
+        for (Object obj : items) {
+            if (BRLaunchActivityItem.getRealClass().isInstance(obj)) {
                 return obj;
             }
         }
@@ -133,7 +140,9 @@ public class HCallbackProxy implements IInjectHook, Handler.Callback {
         IBinder token;
         if (BuildCompat.isPie()) {
             intent = BRLaunchActivityItem.get(r).mIntent();
-            token = BRClientTransaction.get(client).mActivityToken();
+            // A batched transaction can contain items for different activities.
+            token = Build.VERSION.SDK_INT >= 35 ? BRLaunchActivityItem.get(r).mActivityToken() : null;
+            if (token == null) token = BRClientTransaction.get(client).mActivityToken();
         } else {
             ActivityThreadActivityClientRecordContext clientRecordContext = BRActivityThreadActivityClientRecord.get(r);
             intent = clientRecordContext.intent();
@@ -173,14 +182,16 @@ public class HCallbackProxy implements IInjectHook, Handler.Callback {
             int taskId = BRIActivityManager.get(BRActivityManagerNative.get().getDefault()).getTaskForActivity(token, false);
             BlackBoxCore.getBActivityManager().onActivityCreated(taskId, token, stubRecord.mActivityRecord);
 
-            if (BuildCompat.isS()) {
-                Object record = BRActivityThread.get(BlackBoxCore.mainThread()).getLaunchingActivity(token);
+            // Android 12/12L pre-create the record. Android 13+ constructs it
+            // from LaunchActivityItem later, in execute().
+            Object record = BuildCompat.isS() && Build.VERSION.SDK_INT < 33
+                    ? BRActivityThread.get(BlackBoxCore.mainThread()).getLaunchingActivity(token)
+                    : null;
+            if (record != null) {
                 ActivityThreadActivityClientRecordContext clientRecordContext = BRActivityThreadActivityClientRecord.get(record);
                 clientRecordContext._set_intent(stubRecord.mTarget);
                 clientRecordContext._set_activityInfo(activityInfo);
                 clientRecordContext._set_packageInfo(BActivityThread.currentActivityThread().getPackageInfo());
-
-                checkActivityClient();
             } else if (BuildCompat.isPie()) {
                 LaunchActivityItemContext launchActivityItemContext = BRLaunchActivityItem.get(r);
                 launchActivityItemContext._set_mIntent(stubRecord.mTarget);
@@ -190,6 +201,7 @@ public class HCallbackProxy implements IInjectHook, Handler.Callback {
                 clientRecordContext._set_intent(stubRecord.mTarget);
                 clientRecordContext._set_activityInfo(activityInfo);
             }
+            if (BuildCompat.isS()) checkActivityClient();
         }
         return false;
     }

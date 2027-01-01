@@ -86,3 +86,6 @@ lint/tmp/
 
 # mac
 *.DS_Store
+
+# Verified debug builds for device testing
+!dist/BlackBox*-debug.apk

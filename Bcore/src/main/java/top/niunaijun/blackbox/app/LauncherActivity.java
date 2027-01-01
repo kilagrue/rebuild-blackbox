@@ -5,6 +5,8 @@ import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
+import android.util.Log;
+import android.widget.Toast;
 
 import androidx.annotation.Nullable;
 
@@ -46,16 +48,42 @@ public class LauncherActivity extends Activity {
         String packageName = intent.getStringExtra(KEY_PKG);
         int userId = intent.getIntExtra(KEY_USER_ID, 0);
 
-        PackageInfo packageInfo = BlackBoxCore.getBPackageManager().getPackageInfo(packageName, 0, userId);
-        if (packageInfo == null) {
-            Slog.e(TAG, packageName + " not installed!");
-            finish();
+        if (launchIntent == null || packageName == null) {
+            showLaunchFailure();
             return;
         }
-        Drawable drawable = packageInfo.applicationInfo.loadIcon(BlackBoxCore.getPackageManager());
-        setContentView(R.layout.activity_launcher);
-        findViewById(R.id.iv_icon).setBackgroundDrawable(drawable);
-        new Thread(() -> BlackBoxCore.getBActivityManager().startActivity(launchIntent, userId)).start();
+        try {
+            PackageInfo packageInfo = BlackBoxCore.getBPackageManager().getPackageInfo(packageName, 0, userId);
+            if (packageInfo == null || packageInfo.applicationInfo == null) {
+                Slog.e(TAG, packageName + " not installed!");
+                showLaunchFailure();
+                return;
+            }
+            Drawable drawable = packageInfo.applicationInfo.loadIcon(BlackBoxCore.getPackageManager());
+            setContentView(R.layout.activity_launcher);
+            findViewById(R.id.iv_icon).setBackgroundDrawable(drawable);
+        } catch (RuntimeException e) {
+            Log.e(TAG, "Cannot prepare splash for " + packageName, e);
+            showLaunchFailure();
+            return;
+        }
+        new Thread(() -> {
+            try {
+                int result = BlackBoxCore.getBActivityManager().startActivityAms(
+                        userId, launchIntent, null, null, null, -1, -1, null);
+                if (result >= 0) return;
+                Log.e(TAG, "Launch rejected for " + packageName + ", code=" + result);
+            } catch (RuntimeException e) {
+                Log.e(TAG, "Launch failed for " + packageName, e);
+            }
+            runOnUiThread(this::showLaunchFailure);
+        }, "BlackBox-launch").start();
+    }
+
+    private void showLaunchFailure() {
+        if (isFinishing() || isDestroyed()) return;
+        Toast.makeText(this, R.string.black_box_launch_failed, Toast.LENGTH_LONG).show();
+        finish();
     }
 
     @Override

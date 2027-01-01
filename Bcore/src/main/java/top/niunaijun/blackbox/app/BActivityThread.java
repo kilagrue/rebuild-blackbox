@@ -19,6 +19,7 @@ import android.content.pm.ServiceInfo;
 import android.os.Binder;
 import android.os.Build;
 import android.os.ConditionVariable;
+import android.util.Log;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.IInterface;
@@ -302,7 +303,11 @@ public class BActivityThread extends IBActivityThread.Stub {
         } catch (Throwable ignored) {
         }
 
+        Log.d(TAG, "Bind: package lookup, SDK " + Build.VERSION.SDK_INT + ", " + processName);
         PackageInfo packageInfo = BlackBoxCore.getBPackageManager().getPackageInfo(packageName, PackageManager.GET_PROVIDERS, BActivityThread.getUserId());
+        if (packageInfo == null || packageInfo.applicationInfo == null) {
+            throw new IllegalStateException("Missing application metadata for " + packageName);
+        }
         ApplicationInfo applicationInfo = packageInfo.applicationInfo;
         if (packageInfo.providers == null) {
             packageInfo.providers = new ProviderInfo[]{};
@@ -311,8 +316,12 @@ public class BActivityThread extends IBActivityThread.Stub {
 
         Object boundApplication = BRActivityThread.get(BlackBoxCore.mainThread()).mBoundApplication();
 
+        Log.d(TAG, "Bind: create package context");
         Context packageContext = createPackageContext(applicationInfo);
         Object loadedApk = BRContextImpl.get(packageContext).mPackageInfo();
+        if (loadedApk == null) {
+            throw new IllegalStateException("Missing LoadedApk for " + packageName);
+        }
         BRLoadedApk.get(loadedApk)._set_mSecurityViolation(false);
         // fix applicationInfo
         BRLoadedApk.get(loadedApk)._set_mApplicationInfo(applicationInfo);
@@ -338,8 +347,8 @@ public class BActivityThread extends IBActivityThread.Stub {
             BRCompatibility.get().setTargetSdkVersion(applicationInfo.targetSdkVersion);
         }
 
+        Log.d(TAG, "Bind: initialize native runtime");
         NativeCore.init(Build.VERSION.SDK_INT);
-        assert packageContext != null;
         IOCore.get().enableRedirect(packageContext);
 
         AppBindData bindData = new AppBindData();
@@ -365,7 +374,11 @@ public class BActivityThread extends IBActivityThread.Stub {
         Application application;
         try {
             onBeforeCreateApplication(packageName, processName, packageContext);
+            Log.d(TAG, "Bind: create Application");
             application = BRLoadedApk.get(loadedApk).makeApplication(false, null);
+            if (application == null) {
+                throw new IllegalStateException("No Application created for " + packageName);
+            }
             mInitialApplication = application;
             BRActivityThread.get(BlackBoxCore.mainThread())._set_mInitialApplication(mInitialApplication);
             ContextCompat.fix((Context) BRActivityThread.get(BlackBoxCore.mainThread()).getSystemContext());
@@ -375,6 +388,7 @@ public class BActivityThread extends IBActivityThread.Stub {
             onBeforeApplicationOnCreate(packageName, processName, application);
             AppInstrumentation.get().callApplicationOnCreate(application);
             onAfterApplicationOnCreate(packageName, processName, application);
+            Log.d(TAG, "Bind: Application.onCreate completed");
 
             HookManager.get().checkEnv(HCallbackProxy.class);
         } catch (Exception e) {
@@ -388,9 +402,8 @@ public class BActivityThread extends IBActivityThread.Stub {
             return BlackBoxCore.getContext().createPackageContext(info.packageName,
                     Context.CONTEXT_INCLUDE_CODE | Context.CONTEXT_IGNORE_SECURITY);
         } catch (Exception e) {
-            e.printStackTrace();
+            throw new IllegalStateException("Cannot create package context for " + info.packageName, e);
         }
-        return null;
     }
 
     private void installProviders(Context context, String processName, List<ProviderInfo> provider) {

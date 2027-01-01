@@ -9,6 +9,9 @@ import top.niunaijun.blackreflection.annotation.BField;
 @BClassName("android.app.servertransaction.LaunchActivityItem")
 public interface LaunchActivityItem {
     @BField
+    android.os.IBinder mActivityToken();
+
+    @BField
     ActivityInfo mInfo();
 
     @BField
