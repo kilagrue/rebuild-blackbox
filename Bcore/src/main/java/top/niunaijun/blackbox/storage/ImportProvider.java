@@ -27,8 +27,10 @@ public final class ImportProvider extends DocumentsProvider {
     }
 
     static String mapped(File file, int user) {
-        String root = BEnvironment.getExternalUserDir(user).getAbsolutePath();
-        return "/storage/emulated/" + BlackBoxCore.getHostUserId() + file.getAbsolutePath().substring(root.length());
+        try {
+            String relative = MirrorPath.relative(BEnvironment.getExternalUserDir(user), file);
+            return "/storage/emulated/" + BlackBoxCore.getHostUserId() + "/" + relative;
+        } catch (IOException e) { return null; }
     }
 
     private File resolve(String id) throws FileNotFoundException {

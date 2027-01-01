@@ -28,6 +28,15 @@ final class MirrorPath {
         return null;
     }
 
+    static String relative(File root, File file) throws IOException {
+        String prefix = root.getCanonicalPath() + File.separator;
+        String full = file.getAbsolutePath();
+        if (!full.startsWith(prefix)) throw new IOException("Outside virtual disk");
+        String path = full.substring(prefix.length());
+        if (!resolve(root.getCanonicalFile(), path).equals(file)) throw new IOException("Invalid selection");
+        return path;
+    }
+
     static File resolve(File root, String relative) throws IOException {
         File target = root;
         for (String component : relative.split("/", -1)) target = ImportFiles.child(target, component);

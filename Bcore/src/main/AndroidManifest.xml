@@ -332,7 +332,7 @@
     <application>
         <activity android:name=".storage.ImportActivity" android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden"
-            android:theme="@android:style/Theme.Material.Light.Dialog.Alert" />
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <provider android:name=".storage.ImportProvider"
             android:authorities="${applicationId}.blackbox.imports"
             android:exported="true" android:grantUriPermissions="true"

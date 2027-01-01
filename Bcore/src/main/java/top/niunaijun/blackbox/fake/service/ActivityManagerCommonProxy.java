@@ -45,15 +45,12 @@ public class ActivityManagerCommonProxy {
             // A picker MIME filter can itself be the APK MIME type.
             if (FilePicker.matches(intent)) {
                 args[1] = BlackBoxCore.getHostPkg();
-                int index = BuildCompat.isR() ? 3 : 2;
-                if (index == 3 && args[index] == intent) args[2] = null;
-                if (args[index] == intent && StartActivityCompat.getRequestCode(args) >= 0) {
-                    Intent bridge = ImportActivity.wrap(intent, BActivityThread.getUserId());
-                    if (bridge != null) {
-                        args[index] = bridge;
-                        args[index + 1] = null;
-                    }
-                }
+                int index = 0;
+                while (index < args.length && args[index] != intent) index++;
+                if (index + 1 >= args.length) throw new android.content.ActivityNotFoundException();
+                if (index == 3 && BuildCompat.isR()) args[2] = null;
+                args[index] = ImportActivity.wrap(intent, BActivityThread.getUserId());
+                args[index + 1] = null;
                 return method.invoke(who, args);
             }
             MethodParameterUtils.replaceFirstAppPkg(args);

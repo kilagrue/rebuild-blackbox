@@ -42,6 +42,12 @@ public final class ImportFilesTest {
             ImportFiles retry = new ImportFiles();
             File mirrored = MirrorPath.resolve(root, path);
             if (!mirrored.equals(new File(root, path))) throw new AssertionError();
+            if (!path.equals(MirrorPath.relative(root, mirrored))) throw new AssertionError();
+            reject(() -> MirrorPath.relative(root, root));
+            reject(() -> MirrorPath.relative(root, outside));
+            reject(() -> MirrorPath.relative(root, new File(root.getPath() + "-other/foreign")));
+            reject(() -> MirrorPath.relative(root, new File(root, "link")));
+            reject(() -> MirrorPath.relative(root, new File(root, "sub/../escape")));
             retry.ensureDir(mirrored.getParentFile());
             retry.copy(new ByteArrayInputStream(bytes), mirrored);
             retry.copy(new ByteArrayInputStream(bytes), dest);

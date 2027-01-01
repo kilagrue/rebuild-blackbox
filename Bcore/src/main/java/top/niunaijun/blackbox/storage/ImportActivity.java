@@ -26,8 +26,9 @@ public final class ImportActivity extends Activity {
     public static Intent wrap(Intent source, int user) {
         if (Intent.ACTION_CHOOSER.equals(source.getAction())) source = source.getParcelableExtra(Intent.EXTRA_INTENT);
         String action = source.getAction();
-        if (Intent.ACTION_CREATE_DOCUMENT.equals(action)) return null;
+
         Intent bridge = new Intent(BlackBoxCore.getContext(), ImportActivity.class);
+        bridge.putExtra(Intent.EXTRA_TITLE, source.getStringExtra(Intent.EXTRA_TITLE));
         bridge.putExtra("user", user).putExtra("action", action).putExtra("mime", source.getType());
         bridge.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, source.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false));
         bridge.putExtra(Intent.EXTRA_MIME_TYPES, source.getStringArrayExtra(Intent.EXTRA_MIME_TYPES));
@@ -43,15 +44,25 @@ public final class ImportActivity extends Activity {
         user = request.getIntExtra("user", -1);
         String action = request.getStringExtra("action");
         tree = Intent.ACTION_OPEN_DOCUMENT_TREE.equals(action);
-        if (user < 0 || (!tree && !Intent.ACTION_GET_CONTENT.equals(action)
-                && !Intent.ACTION_OPEN_DOCUMENT.equals(action) && !"android.provider.action.PICK_IMAGES".equals(action))) {
+        if (user < 0 || action == null || (state != null && state.getBoolean("pending"))) {
             finish();
             return;
         }
-        if (state != null) {
-            if (state.getBoolean("pending")) finish();
-            return;
-        }
+        try {
+            disk = new VirtualPicker(this, user, tree, request);
+        } catch (IOException e) { fail(e); }
+    }
+
+    private VirtualPicker disk;
+
+    @Override public void onBackPressed() {
+        if (pending || disk == null || !disk.up()) super.onBackPressed();
+    }
+
+    void importFromDevice() {
+        Intent request = getIntent();
+        String action = request.getStringExtra("action");
+        if (Intent.ACTION_CREATE_DOCUMENT.equals(action)) return;
         // Use the system document UI for GET_CONTENT too. An arbitrary
         // third-party picker must not nominate a URI for the host to copy.
         Intent picker = new Intent(Intent.ACTION_GET_CONTENT.equals(action)
@@ -95,18 +106,22 @@ public final class ImportActivity extends Activity {
 
     @Override protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
-        if (code != 1 || result != RESULT_OK || data == null) { finish(); return; }
-        pending = true;
+        if (code == 2) {
+            if (result == RESULT_OK && data != null && disk != null) disk.exportTo(data.getData());
+            return;
+        }
+        if (code != 1 || result != RESULT_OK || data == null) return;
         if (tree) {
             new AlertDialog.Builder(this).setTitle("复制所选文件夹？")
                     .setMessage("将包含子目录的副本保存到虚拟磁盘对应目录，同一虚拟用户的应用可访问。修改不会同步回原目录。上限为 512 MiB、2048 个条目、32 层。")
                     .setPositiveButton("复制", (d, w) -> begin(data))
-                    .setNegativeButton("取消", (d, w) -> finish()).setOnCancelListener(d -> finish()).show();
+                    .setNegativeButton("取消", null).show();
         } else begin(data);
     }
 
     private void begin(Intent data) {
-        setTitle("正在复制到虚拟磁盘…");
+        pending = true;
+        disk.busy();
         worker = new Thread(() -> {
             try {
                 Intent result = copySelection(data);
@@ -133,11 +148,7 @@ public final class ImportActivity extends Activity {
         }
         if (selection.isEmpty()) throw new IOException("Empty selection");
         File root = BEnvironment.getExternalUserDir(user).getCanonicalFile();
-        SharedPreferences.Editor registry = getSharedPreferences("imports", MODE_PRIVATE).edit();
-        String authority = getPackageName() + ".blackbox.imports";
-        Intent result = new Intent();
-        ArrayList<String> paths = new ArrayList<>();
-        ClipData output = null;
+        VirtualResult result = new VirtualResult(this, user, tree);
         for (Uri uri : selection) {
             if (uri == null || !"content".equals(uri.getScheme()) || uri.getAuthority() == null)
                 throw new IOException("Unsupported selection");
@@ -157,24 +168,9 @@ public final class ImportActivity extends Activity {
             File target = MirrorPath.resolve(root, relative);
             files.ensureDir(target.getParentFile());
             copy(doc, target, tree, 0);
-            String id = user + ":" + uuid;
-            registry.putString(id, name).putString(id + ":relative", relative);
-            String mime = tree ? Document.MIME_TYPE_DIR : getContentResolver().getType(doc);
-            if (mime != null) registry.putString(id + ":mime", mime);
-            Uri local = tree ? DocumentsContract.buildTreeDocumentUri(authority, id)
-                    : DocumentsContract.buildDocumentUri(authority, id);
-            paths.add(ImportProvider.mapped(target, user));
-            if (output == null) {
-                output = ClipData.newRawUri("Import", local);
-                if (selection.size() == 1) result.setDataAndType(local, mime);
-            } else output.addItem(new ClipData.Item(local));
+            result.add(target, tree ? Document.MIME_TYPE_DIR : getContentResolver().getType(doc));
         }
-        if (Thread.currentThread().isInterrupted() || !registry.commit()) throw new IOException("Import canceled");
-        if (clip != null || selection.size() > 1) result.setClipData(output);
-        result.putStringArrayListExtra("blackbox.virtualPaths", paths);
-        result.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION | (tree ? Intent.FLAG_GRANT_PREFIX_URI_PERMISSION : 0));
-        return result;
+        return result.finish(clip != null);
     }
 
     private String column(Uri uri, String key) {
@@ -253,6 +249,7 @@ public final class ImportActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (disk != null) disk.close();
         if (worker != null) worker.interrupt();
         super.onDestroy();
     }
