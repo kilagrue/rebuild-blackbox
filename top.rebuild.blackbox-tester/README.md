@@ -1,6 +1,6 @@
 # 工具☆黑盒测试员
 
-独立 Android 应用，版本 1.1.0。工程名为 top.rebuild.blackbox-tester，安装包名为 top.rebuild.blackbox_tester。无原生库，不申请网络或广泛存储权限。
+独立 Android 应用，版本 1.1.1。工程名为 top.rebuild.blackbox-tester，安装包名为 top.rebuild.blackbox_tester。无原生库，不申请网络或广泛存储权限。
 
 [下载 Debug APK](../dist/BlackBoxTester-debug.apk)
 

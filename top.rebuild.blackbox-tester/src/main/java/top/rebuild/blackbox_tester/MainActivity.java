@@ -350,8 +350,16 @@ public class MainActivity extends Activity {
 
     private void probe(File dir) throws Exception {
         if (dir == null) throw new IOException("目录不可用");
-        log(dir + "  存在=" + dir.exists() + "  可写=" + dir.canWrite());
-        if (!dir.isDirectory() && !dir.mkdirs() && !dir.isDirectory()) throw new IOException("无法创建目录");
+        boolean exists = dir.exists();
+        boolean directory = dir.isDirectory();
+        log(dir + "  存在=" + exists + "  可写=" + dir.canWrite()
+                + "  是目录=" + directory + "  是普通文件=" + dir.isFile());
+        if (!directory) {
+            if (!exists) log(动作, "mkdirs()=" + dir.mkdirs());
+            if (!dir.isDirectory()) {
+                throw new IOException((dir.exists() ? "路径存在但未识别为目录" : "无法创建目录") + " " + dir);
+            }
+        }
         File file = File.createTempFile("BBTest", ".txt", dir);
         try {
             byte[] marker = filename().getBytes("UTF-8");
@@ -359,6 +367,7 @@ public class MainActivity extends Activity {
             if (!sample(new ByteArrayInputStream(marker)).equals(sample(new FileInputStream(file))))
                 throw new IOException("回读不同");
             log("写入并回读成功 " + file.getCanonicalPath());
+            if (!file.isFile() || file.isDirectory()) throw new IOException("临时文件类型异常 " + file);
         } finally { if (!file.delete()) log(警告, "清理失败 " + file); }
     }
 

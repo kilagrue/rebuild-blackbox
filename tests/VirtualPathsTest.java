@@ -43,6 +43,24 @@ public class VirtualPathsTest {
         if (Files.readAllBytes(renamed)[0] != 42) throw new AssertionError();
         Files.delete(renamed);
         Files.delete(dir);
+        // Tester 14–18: ensure each logical path resolves to the directory used for IO.
+        VirtualPaths guest = new VirtualPaths(0, "org.sample", tmp.resolve("disk").toString(),
+                tmp.resolve("ce").toString(), tmp.resolve("de").toString(), null);
+        String app = guest.external + "/Android/data/org.sample";
+        for (String root : new String[]{guest.data + "/files", guest.data + "/cache",
+                app + "/files", app + "/cache", guest.device + "/files"}) {
+            Path folder = Files.createDirectories(Paths.get(guest.backing(root)));
+            check(root, guest.logical(folder.toString()));
+            if (!folder.toFile().isDirectory() || folder.toFile().isFile()) throw new AssertionError(root);
+            Path marker = Files.createTempFile(folder, "BBTest", ".txt");
+            Files.write(marker, new byte[]{42});
+            Path mapped = Paths.get(guest.backing(root + "/" + marker.getFileName()));
+            if (!mapped.toFile().isFile() || Files.readAllBytes(mapped)[0] != 42)
+                throw new AssertionError(mapped);
+            Files.delete(marker);
+            for (Path parent = folder; !parent.equals(tmp); parent = parent.getParent())
+                Files.delete(parent);
+        }
         Files.delete(tmp);
         System.out.println("VirtualPathsTest passed");
     }
