@@ -18,6 +18,7 @@ struct {
     jclass NativeCoreClass;
     jmethodID getCallingUidId;
     jmethodID logicalPath;
+    jmethodID databasePath;
     jmethodID redirectPathString;
     jmethodID redirectPathFile;
     jmethodID loadEmptyDex;
@@ -72,9 +73,24 @@ JavaVM *BoxCore::getJavaVM() {
     return VMEnv.vm;
 }
 
+// Android framework SQLite opens the file directly, outside java.io.File.
+// Keep the original label and flags. SQLite derives journal/WAL names from the resolved path.
+HOOK_JNI(jlong, sqliteOpen, JNIEnv *env, jclass clazz, jstring path, jint flags,
+         jstring label, jboolean trace, jboolean profile, jint slotSize, jint slotCount) {
+    auto target = (jstring) env->CallStaticObjectMethod(VMEnv.NativeCoreClass,
+                                                        VMEnv.databasePath, path, flags);
+    if (env->ExceptionCheck()) return 0;
+    return orig_sqliteOpen(env, clazz, target, flags, label, trace, profile, slotSize, slotCount);
+}
+
 void nativeHook(JNIEnv *env) {
     BaseHook::init(env);
     UnixFileSystemHook::init(env);
+    if (VMEnv.api_level >= 27 && !orig_sqliteOpen) {
+        JniHook::HookJniFun(env, "android/database/sqlite/SQLiteConnection", "nativeOpen",
+                            "(Ljava/lang/String;ILjava/lang/String;ZZII)J",
+                            (void *) new_sqliteOpen, (void **) &orig_sqliteOpen, true);
+    }
     VMClassLoaderHook::init(env);
 //    RuntimeHook::init(env);
     BinderHook::init(env);
@@ -90,6 +106,8 @@ void init(JNIEnv *env, jobject clazz, jint api_level) {
     VMEnv.api_level = api_level;
     VMEnv.NativeCoreClass = (jclass) env->NewGlobalRef(env->FindClass(VMCORE_CLASS));
     VMEnv.getCallingUidId = env->GetStaticMethodID(VMEnv.NativeCoreClass, "getCallingUid", "(I)I");
+    VMEnv.databasePath = env->GetStaticMethodID(VMEnv.NativeCoreClass, "databasePath",
+                                                  "(Ljava/lang/String;I)Ljava/lang/String;");
     VMEnv.logicalPath = env->GetStaticMethodID(VMEnv.NativeCoreClass, "logicalPath",
                                                 "(Ljava/lang/String;)Ljava/lang/String;");
     VMEnv.redirectPathString = env->GetStaticMethodID(VMEnv.NativeCoreClass, "redirectPath",

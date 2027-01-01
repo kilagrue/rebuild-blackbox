@@ -2,6 +2,8 @@ package top.niunaijun.blackbox.core;
 
 
 import android.os.Process;
+import android.database.sqlite.SQLiteDatabase;
+import top.niunaijun.blackbox.storage.DatabasePaths;
 
 import androidx.annotation.Keep;
 
@@ -69,6 +71,13 @@ public class NativeCore {
     @Keep
     public static String redirectPath(String path) {
         return IOCore.get().redirectPath(path);
+    }
+
+    @Keep
+    public static String databasePath(String path, int flags) {
+        boolean create = (flags & SQLiteDatabase.CREATE_IF_NECESSARY) != 0
+                && (flags & SQLiteDatabase.OPEN_READONLY) == 0;
+        return DatabasePaths.resolve(IOCore.get().paths(), path, create);
     }
 
     @Keep

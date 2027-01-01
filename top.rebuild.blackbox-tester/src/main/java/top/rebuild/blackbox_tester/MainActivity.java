@@ -4,6 +4,7 @@ import static top.rebuild.blackbox_tester.TestLog.Kind.*;
 import android.app.Activity;
 import android.content.*;
 import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
 import android.graphics.Typeface;
 import android.graphics.Bitmap;
 import android.graphics.drawable.GradientDrawable;
@@ -109,6 +110,7 @@ public class MainActivity extends Activity {
                 + "\nAPK " + getPackageCodePath() + "\nSO " + getApplicationInfo().nativeLibraryDir
                 + "\ndata " + getApplicationInfo().dataDir + "\n外部 " + Environment.getExternalStorageDirectory()
                 + "\n下载 " + downloads() + "\n挂载 " + Environment.getExternalStorageState()));
+        test("外部绝对路径 · SQLite 中文目录", this::sqliteExternal);
         if (active != null && !waiting) {
             log(警告, "界面重建，测试中断");
             finishLog();
@@ -375,6 +377,33 @@ public class MainActivity extends Activity {
         if (!sample(new ByteArrayInputStream(marker)).equals(sample(resolver().openInputStream(uri))))
             throw new IOException("回读不同");
         log("写入并回读成功 " + marker.length + " B");
+    }
+
+    private void sqliteExternal() throws Exception {
+        File dir = new File("/storage/emulated/0/Android/data/" + getPackageName() + "/files/数据库测试");
+        boolean made = !dir.isDirectory() && dir.mkdirs();
+        String token = UUID.randomUUID().toString();
+        File file = new File(dir, "BBTest-" + token + ".db");
+        log("目录存在=" + dir.isDirectory() + "  路径=" + file);
+        try {
+            try (SQLiteDatabase db = SQLiteDatabase.openDatabase(file.getPath(), null,
+                    SQLiteDatabase.CREATE_IF_NECESSARY)) {
+                db.execSQL("CREATE TABLE probe (token TEXT)");
+                db.execSQL("INSERT INTO probe VALUES (?)", new Object[]{token});
+            }
+            if (!file.isFile() || file.length() == 0) throw new IOException("普通文件接口未找到数据库");
+            log("数据库已关闭，文件大小=" + file.length());
+            try (SQLiteDatabase db = SQLiteDatabase.openDatabase(file.getPath(), null,
+                    SQLiteDatabase.OPEN_READONLY);
+                 Cursor rows = db.rawQuery("SELECT token FROM probe", null)) {
+                if (!rows.moveToFirst() || !token.equals(rows.getString(0)))
+                    throw new IOException("数据库重开后记录不一致");
+            }
+            log("SQLite 写入、关闭、只读重开和记录校验成功");
+        } finally {
+            if (file.exists() && !SQLiteDatabase.deleteDatabase(file)) log(警告, "清理测试数据库失败");
+            if (made && !dir.delete()) log(警告, "测试目录未清理");
+        }
     }
 
     private void media() throws Exception {
