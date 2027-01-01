@@ -11,6 +11,8 @@ import android.provider.DocumentsContract;
 import android.provider.DocumentsContract.Document;
 import android.provider.MediaStore;
 import android.text.SpannableString;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
 import android.view.*;
 import android.widget.*;
@@ -42,7 +44,7 @@ public class MainActivity extends Activity {
         output = findViewById(R.id.output);
         console = findViewById(R.id.console);
         if (state != null) {
-            output.setText(state.getString("log", ""));
+            output.setText(state.getCharSequence("log", ""));
             active = state.getString("active");
             waiting = state.getBoolean("waiting");
             if (active != null && !waiting) {
@@ -160,17 +162,23 @@ public class MainActivity extends Activity {
     private void log(String line) { log(信息, line); }
 
     private void log(TestLog.Kind kind, String line) {
-        append(TestLog.lines(kind, line, new Date()));
+        SpannableString entry = new SpannableString(TestLog.lines(kind, line, new Date()));
+        if (kind == 警告 || kind == 报错) {
+            int color = kind == 警告 ? 0xFFFFC857 : 0xFFFF8080;
+            entry.setSpan(new ForegroundColorSpan(color), 0, entry.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        append(entry);
     }
 
-    private void append(String value) {
+    private void append(CharSequence value) {
         runOnUiThread(() -> {
             if (isDestroyed()) return;
-            String text = output.getText() + value;
+            SpannableStringBuilder text = new SpannableStringBuilder(output.getText()).append(value);
             while (text.length() > 32000) {
-                int next = text.indexOf("\n\n\n### ");
+                int next = text.toString().indexOf("\n\n\n### ");
                 if (next < 0) break;
-                text = text.substring(next + 3);
+                text.delete(0, next + 3);
             }
             output.setText(text);
             console.post(() -> console.scrollTo(0, output.getHeight()));
@@ -393,7 +401,7 @@ public class MainActivity extends Activity {
         super.onSaveInstanceState(state);
         state.putString("active", active);
         state.putBoolean("waiting", waiting);
-        state.putString("log", output.getText().toString());
+        state.putCharSequence("log", new SpannableString(output.getText()));
         state.putParcelable("tree", lastTree);
         state.putParcelableArrayList("files", new ArrayList<>(lastFiles));
     }
