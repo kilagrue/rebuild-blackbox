@@ -5,7 +5,7 @@
 
 // Use a real JVM and the production wrappers, replacing Android's native endpoints.
 static int invoked;
-static jobjectArray observed;
+
 
 jstring BoxCore::redirectPathString(JNIEnv *env, jstring path) {
     auto cls = env->FindClass("NativePaths");
@@ -16,12 +16,8 @@ jobject BoxCore::redirectPathFile(JNIEnv *, jobject file) { return file; }
 void JniHook::HookJniFun(JNIEnv *, const char *, const char *, const char *, void *, void **, bool) {}
 
 extern "C" JNIEXPORT jobjectArray JNICALL Java_NativePaths_watch(JNIEnv *env, jclass cls, jobjectArray paths) {
-    orig_watchMany = [](JNIEnv *, jobject, jint, jobjectArray list, jint, jintArray) {
-        invoked++;
-        observed = list;
-    };
-    observed = nullptr;
-    new_watchMany(env, cls, 1, paths, 2, nullptr);
+    auto observed = mapWatchPaths(env, paths);
+    if (observed) invoked++;
     return observed;
 }
 extern "C" JNIEXPORT jlong JNICALL Java_NativePaths_zip(JNIEnv *env, jclass cls, jstring path) {
@@ -41,7 +37,10 @@ extern "C" JNIEXPORT jint JNICALL Java_NativePaths_calls(JNIEnv *, jclass) { ret
 #include <cstdlib>
 #include <string>
 static jint lastError;
-void BoxCore::watchStatus(JNIEnv *, jint, jint, jint error) { lastError = error; }
+void BoxCore::watchStatus(JNIEnv *, jint kind, jint wd, jint error) {
+    if (kind == 0) assert(wd == 1 && error == 0);
+    lastError = error;
+}
 
 extern "C" JNIEXPORT void JNICALL Java_NativePaths_kernelWatch(JNIEnv *env, jclass cls) {
     char dir[] = "/tmp/bb-watch-XXXXXX";
@@ -52,13 +51,14 @@ extern "C" JNIEXPORT void JNICALL Java_NativePaths_kernelWatch(JNIEnv *env, jcla
     auto paths = env->NewObjectArray(2, strings, env->NewStringUTF(dir));
     auto descriptors = env->NewIntArray(2);
     jint initial[] = {99, -1};
+    env->SetObjectArrayElement(paths, 0, env->NewStringUTF((std::string(dir) + "/absent").c_str()));
     env->SetIntArrayRegion(descriptors, 0, 2, initial);
-    // Simulate one successful and one failed Android watch in a batch.
+    // Both entries must be overwritten in order, including failed watches.
     new_watchMany(env, cls, fd, paths, IN_CREATE | IN_DELETE, descriptors);
     assert(!env->ExceptionCheck());
     jint result[2];
     env->GetIntArrayRegion(descriptors, 0, 2, result);
-    assert(result[0] == 99 && result[1] >= 0 && lastError == 0);
+    assert(result[0] == -1 && result[1] >= 0 && lastError == 0);
     std::string path = std::string(dir) + "/监听-test";
     int file = open(path.c_str(), O_CREAT | O_EXCL | O_WRONLY, 0600);
     assert(file >= 0);
@@ -75,7 +75,15 @@ extern "C" JNIEXPORT void JNICALL Java_NativePaths_kernelWatch(JNIEnv *env, jcla
     }
     assert(seen == (IN_CREATE | IN_DELETE));
     assert(rmdir(dir) == 0);
-    assert(checkedWatch(env, 1, fd, env->NewStringUTF(dir), IN_CREATE, -1) == -1);
+    assert(checkedWatch(env, 1, fd, env->NewStringUTF(dir), IN_CREATE) == -1);
     assert(lastError == ENOENT);
+    close(fd);
+}
+
+extern "C" JNIEXPORT jint JNICALL Java_NativePaths_install(JNIEnv *env, jclass) {
+    IO::installFileHooks(env);
+    return inotify_init1(IN_CLOEXEC | IN_NONBLOCK);
+}
+extern "C" JNIEXPORT void JNICALL Java_NativePaths_close(JNIEnv *, jclass, jint fd) {
     close(fd);
 }

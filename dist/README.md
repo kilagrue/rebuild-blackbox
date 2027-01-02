@@ -1,6 +1,6 @@
-# BlackBox 2.4.20 测试安装包
+# BlackBox 2.4.21 测试安装包
 
-这两个 Debug 包包含 release/2.4.20 分支的启动兼容性修改。请根据分身应用的架构选择版本，手机也必须支持该架构。
+这两个 Debug 包包含 release/2.4.21 分支的启动兼容性修改。请根据分身应用的架构选择版本，手机也必须支持该架构。
 
 | 文件 | 应用架构 | 宿主包名 |
 | --- | --- | --- |
@@ -24,7 +24,7 @@
 
 ## 2.2.0 测试重点
 
-版本代码为 38。请在 Android 13 上测试冷启动、加载原生库、图片文件名和分身用户间的数据隔离，并在 Android 10 上回归测试。
+版本代码为 39。请在 Android 13 上测试冷启动、加载原生库、图片文件名和分身用户间的数据隔离，并在 Android 10 上回归测试。
 
 - 从 2.2.3 起，Pictures 与其他目录一样映射至虚拟磁盘。
 - 外部存储在进程初始化时不可用，分身会使用宿主内部的 blackbox/external 目录。恢复挂载后重启进程可能切回外部目录，两处文件不会自动同步。
@@ -201,3 +201,11 @@ ZipFile.open 和 FileObserver.startWatching 的匹配 JNI 签名沿用当前用�
 FileObserver 注册返回负数时，仅用已映射的路径、原事件掩码和原监听描述符重试。启动诊断日志中 batch 和 single 表示找到的接口，wd 为最终监听编号，负值表示失败，retryErrno 为重试错误码。每个进程最多记录 24 条注册结果，不记录路径。
 
 测试员 1.6.1 第 30 项改用独立临时目录，分别等待创建和删除，记录总回调数和同名回调数。Linux 本地 JNI 测试增加部分注册失败、真实 inotify 事件及目录不存在的错误码验证。Android 设备仍需复测。
+
+## 2.4.21 FileObserver 入口注册
+
+只对签名匹配的 ObserverThread.startWatching 注册 JNI 实现。沿用系统的 inotify 文件描述符、事件掩码、回调线程和注销流程。批量路径先全部映射，再按输入顺序填写监听编号。Android 13 通常使用 batch，single 不可用不影响批量入口。
+
+启动日志中的 registered 表示 JNI 注册成功，class-unavailable、method-unavailable 和 registration-failed 分别表示找不到类、方法不可用和注册失败。实际监听仍需检查 wd 和 errno。用测试员 1.6.2 复测第 30 项，原路径测试失败时的描述符对照不能替代原路径通过。
+
+Linux 上运行 JAVA_HOME 指向 JDK 11 的 sh tests/native/check.sh，使用 Android 13 同签名测试类验证 JNI 注册及内核事件，不覆盖厂商 ROM 的方法可用性。

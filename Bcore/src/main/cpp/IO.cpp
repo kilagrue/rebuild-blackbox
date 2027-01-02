@@ -21,11 +21,12 @@ HOOK_JNI(jlong, zipOpen, JNIEnv *env, jclass cls, jstring path, jint mode,
     return orig_zipOpen(env, cls, target, mode, modified, mmap);
 }
 
-// Only retry failed entries on the framework's existing inotify descriptor.
-// Keep the original mask and mapped path, never retry with the guest input.
-jint checkedWatch(JNIEnv *env, int kind, jint fd, jstring target, jint mask, jint wd) {
+// The framework owns the descriptor, callback thread and watch-to-observer map.
+// Supply only the watch numbers for the validated paths.
+jint checkedWatch(JNIEnv *env, int kind, jint fd, jstring target, jint mask) {
+    jint wd = -1;
     int error = 0;
-    if (wd < 0 && target) {
+    if (target) {
         const char *path = env->GetStringUTFChars(target, nullptr);
         if (!path) return wd;
         do {
@@ -38,45 +39,50 @@ jint checkedWatch(JNIEnv *env, int kind, jint fd, jstring target, jint mask, jin
     return wd;
 }
 
-HOOK_JNI(jint, watchOne, JNIEnv *env, jobject self, jint fd, jstring path, jint mask) {
+jint JNICALL new_watchOne(JNIEnv *env, jobject, jint fd, jstring path, jint mask) {
     jstring target = IO::redirectPath(env, path);
     if (env->ExceptionCheck()) return -1;
-    jint wd = orig_watchOne(env, self, fd, target, mask);
-    if (env->ExceptionCheck()) return -1;
-    return checkedWatch(env, 1, fd, target, mask, wd);
+    return checkedWatch(env, 1, fd, target, mask);
 }
 
-HOOK_JNI(void, watchMany, JNIEnv *env, jobject self, jint fd, jobjectArray paths,
-         jint mask, jintArray descriptors) {
-    if (!paths) return orig_watchMany(env, self, fd, paths, mask, descriptors);
+jobjectArray mapWatchPaths(JNIEnv *env, jobjectArray paths) {
     jsize count = env->GetArrayLength(paths);
     jclass strings = env->FindClass("java/lang/String");
-    if (!strings) return;
+    if (!strings) return nullptr;
     jobjectArray mapped = env->NewObjectArray(count, strings, nullptr);
-    if (!mapped) return;
+    if (!mapped) return nullptr;
     // Resolve the whole batch before registering watches. Keep descriptor order.
     for (jsize i = 0; i < count; ++i) {
-        if (env->PushLocalFrame(4) < 0) return;
+        if (env->PushLocalFrame(4) < 0) return nullptr;
         auto path = static_cast<jstring>(env->GetObjectArrayElement(paths, i));
         if (!env->ExceptionCheck()) {
             jstring target = IO::redirectPath(env, path);
             if (!env->ExceptionCheck()) env->SetObjectArrayElement(mapped, i, target);
         }
         env->PopLocalFrame(nullptr);
-        if (env->ExceptionCheck()) return;
+        if (env->ExceptionCheck()) return nullptr;
     }
-    orig_watchMany(env, self, fd, mapped, mask, descriptors);
-    if (env->ExceptionCheck() || !descriptors || env->GetArrayLength(descriptors) != count) return;
+    return mapped;
+}
+
+void JNICALL new_watchMany(JNIEnv *env, jobject, jint fd, jobjectArray paths,
+                           jint mask, jintArray descriptors) {
+    if (!paths || !descriptors) return;
+    jsize count = env->GetArrayLength(paths);
+    if (env->GetArrayLength(descriptors) != count) {
+        jclass error = env->FindClass("java/lang/IllegalArgumentException");
+        if (error) env->ThrowNew(error, "Mismatched FileObserver descriptor count");
+        return;
+    }
+    jobjectArray mapped = mapWatchPaths(env, paths);
+    if (!mapped) return;
     for (jsize i = 0; i < count; ++i) {
-        jint wd;
-        env->GetIntArrayRegion(descriptors, i, 1, &wd);
-        if (env->ExceptionCheck()) return;
         auto target = static_cast<jstring>(env->GetObjectArrayElement(mapped, i));
         if (env->ExceptionCheck()) return;
-        jint result = checkedWatch(env, 2, fd, target, mask, wd);
+        jint result = checkedWatch(env, 2, fd, target, mask);
         env->DeleteLocalRef(target);
         if (env->ExceptionCheck()) return;
-        if (result != wd) env->SetIntArrayRegion(descriptors, i, 1, &result);
+        env->SetIntArrayRegion(descriptors, i, 1, &result);
         if (env->ExceptionCheck()) return;
     }
 }
@@ -86,12 +92,29 @@ void IO::installFileHooks(JNIEnv *env) {
     if (!orig_zipOpen)
         JniHook::HookJniFun(env, "java/util/zip/ZipFile", "open", "(Ljava/lang/String;IJZ)J",
                             (void *) new_zipOpen, (void **) &orig_zipOpen, true);
-    const char *observer = "android/os/FileObserver$ObserverThread";
-    if (!orig_watchMany)
-        JniHook::HookJniFun(env, observer, "startWatching", "(I[Ljava/lang/String;I[I)V",
-                            (void *) new_watchMany, (void **) &orig_watchMany, false);
-    if (!orig_watchOne)
-        JniHook::HookJniFun(env, observer, "startWatching", "(ILjava/lang/String;I)I",
-                            (void *) new_watchOne, (void **) &orig_watchOne, false);
-    BoxCore::watchStatus(env, 0, orig_watchMany != nullptr, orig_watchOne != nullptr);
+    // Unlike ZipFile, startWatching only wraps inotify_add_watch. Register
+    // directly instead of inferring the previous native pointer from ART layout.
+    jclass observer = env->FindClass("android/os/FileObserver$ObserverThread");
+    if (!observer) {
+        env->ExceptionClear();
+        BoxCore::watchStatus(env, 0, -1, -1);
+        return;
+    }
+    auto bind = [&](const char *signature, void *entry) -> int {
+        if (!env->GetMethodID(observer, "startWatching", signature)) {
+            env->ExceptionClear();
+            return 0;
+        }
+        JNINativeMethod method = {const_cast<char *>("startWatching"),
+                                  const_cast<char *>(signature), entry};
+        if (env->RegisterNatives(observer, &method, 1) != JNI_OK) {
+            if (env->ExceptionCheck()) env->ExceptionClear();
+            return -2;
+        }
+        return 1;
+    };
+    int batch = bind("(I[Ljava/lang/String;I[I)V", (void *) new_watchMany);
+    int single = bind("(ILjava/lang/String;I)I", (void *) new_watchOne);
+    env->DeleteLocalRef(observer);
+    BoxCore::watchStatus(env, 0, batch, single);
 }

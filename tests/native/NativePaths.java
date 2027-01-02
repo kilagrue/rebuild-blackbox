@@ -9,9 +9,19 @@ public class NativePaths {
     static native long zip(String path);
     static native int calls();
     static native void kernelWatch();
+    static native int install();
+    static native void close(int fd);
 
     public static void main(String[] args) {
         System.load(args[0]);
+        int fd = install();
+        try {
+            int[] watches = {0, 0};
+            new android.os.FileObserver.ObserverThread().startWatching(fd,
+                    new String[]{"/tmp/missing-bb-" + java.util.UUID.randomUUID(), System.getProperty("java.io.tmpdir")},
+                    0x300, watches);
+            if (watches[0] != -1 || watches[1] < 1) throw new AssertionError(Arrays.toString(watches));
+        } finally { close(fd); }
         String[] input = new String[1024];
         Arrays.fill(input, "/data/data/sample/目录");
         input[0] = "/sdcard/Download";
