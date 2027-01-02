@@ -4,6 +4,7 @@
 #include <fcntl.h>
 #include <stdarg.h>
 #include <mutex>
+#include <sys/stat.h>
 
 namespace {
 FilesMap paths;
@@ -21,6 +22,32 @@ bool hasMode(int flags) {
 
 template<int Index> struct Entry {
     static void *original;
+    template<typename... Args>
+    static int one(const char *path, Args... args) {
+        MAP_PATH();
+        using Fn = int (*)(const char *, Args...);
+        return reinterpret_cast<Fn>(original)(mapped, args...);
+    }
+    template<typename... Args>
+    static int dir(int fd, const char *path, Args... args) {
+        MAP_PATH();
+        using Fn = int (*)(int, const char *, Args...);
+        return reinterpret_cast<Fn>(original)(fd, mapped, args...);
+    }
+    static int move(const char *path, const char *dest) {
+        MAP_PATH();
+        char second[PATH_MAX];
+        const char *target = paths.resolve(dest, second);
+        if (dest && !target) return -1;
+        return reinterpret_cast<decltype(&move)>(original)(mapped, target);
+    }
+    static int moveAt(int from, const char *path, int to, const char *dest) {
+        MAP_PATH();
+        char second[PATH_MAX];
+        const char *target = paths.resolve(dest, second);
+        if (dest && !target) return -1;
+        return reinterpret_cast<decltype(&moveAt)>(original)(from, mapped, to, target);
+    }
     static int open(const char *path, int flags, ...) {
         MAP_PATH();
         auto call = reinterpret_cast<decltype(&open)>(original);
@@ -72,13 +99,30 @@ jint mapLibcFiles(JNIEnv *env, jclass, jobjectArray names) {
                 dlsym(lib, "shadowhook_hook_sym_name");
         if (!init || !hook || init(1, false)) return;
         // Bionic may alias the 64-bit entry points to the same address.
-#define ADD(i, name, fn) if (hook("libc.so", name, (void*)Entry<i>::fn, &Entry<i>::original)) ++installed
+#define ADD(i, name, ...) if (hook("libc.so", name, (void*)Entry<i>::__VA_ARGS__, &Entry<i>::original)) ++installed
         ADD(0, "open", open);
         ADD(1, "openat", at);
         ADD(2, "__open_2", checked);
         ADD(3, "__openat_2", checkedAt);
         ADD(4, "open64", open);
         ADD(5, "openat64", at);
+        ADD(6, "stat", one<struct stat *>);
+        ADD(7, "lstat", one<struct stat *>);
+        ADD(8, "fstatat", dir<struct stat *, int>);
+        ADD(9, "stat64", one<struct stat64 *>);
+        ADD(10, "lstat64", one<struct stat64 *>);
+        ADD(11, "fstatat64", dir<struct stat64 *, int>);
+        ADD(12, "access", one<int>);
+        ADD(13, "faccessat", dir<int, int>);
+        ADD(14, "mkdir", one<mode_t>);
+        ADD(15, "mkdirat", dir<mode_t>);
+        ADD(16, "rmdir", one<>);
+        ADD(17, "unlink", one<>);
+        ADD(18, "unlinkat", dir<int>);
+        ADD(19, "rename", move);
+        ADD(20, "renameat", moveAt);
+        ADD(21, "remove", one<>);
+#undef ADD
     });
     return installed;
 }

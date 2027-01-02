@@ -209,10 +209,21 @@ public final class TaskBall {
         IO.execute(() -> {
             try {
                 ArrayList<Bundle> rows=BlackBoxCore.getBActivityManager().liveTasks().getParcelableArrayList("tasks");
+                java.util.Map<String,android.graphics.drawable.Drawable> icons=new java.util.HashMap<>();
+                for (Bundle row : rows) {
+                    String pkg=row.getString("pkg");
+                    try {
+                        android.content.pm.ApplicationInfo info=BlackBoxCore.getBPackageManager()
+                                .getApplicationInfo(pkg,0,row.getInt("user"));
+                        android.content.pm.PackageManager pm=BlackBoxCore.getPackageManager();
+                        row.putString("label",info.loadLabel(pm).toString());
+                        icons.put(pkg,info.loadIcon(pm));
+                    } catch (RuntimeException ignored) { /* Package removed during refresh. */ }
+                }
                 Collections.sort(rows,(a,b) -> Long.compare(b.getLong("time"),a.getLong("time")));
                 host.runOnUiThread(() -> {
                     if (ball.isAttachedToWindow() && !host.isFinishing() && !host.isDestroyed()
-                            && (dialog == null || !dialog.isShowing())) show(rows);
+                            && (dialog == null || !dialog.isShowing())) show(rows,icons);
                 });
             } catch (Exception e) {
                 LaunchLog.record("Task list failed",e);
@@ -221,7 +232,35 @@ public final class TaskBall {
         });
     }
 
-    private void show(ArrayList<Bundle> rows) {
+    private void actions(Bundle row) {
+        int id=row.getInt("id"), user=row.getInt("user"), pid=row.getInt("pid");
+        String pkg=row.getString("pkg");
+        String[] actions=id>=0 ? new String[]{"结束此任务","停止此用户的分身"} : new String[]{"停止此用户的分身"};
+        dialog=new AlertDialog.Builder(host).setTitle("用户 "+user+" · "+row.getString("label",pkg))
+                .setItems(actions,(d,i) -> {
+                    boolean stop=id<0 || i==1;
+                    dialog=new AlertDialog.Builder(host)
+                            .setTitle(stop ? "停止分身？" : "结束任务 "+id+"？")
+                            .setMessage("用户 "+user+" · "+pkg+"\n"+(stop ?
+                                    "将停止这个分身的全部进程，未保存的内容可能丢失。" :
+                                    "仅关闭此任务，后台进程可能继续运行。"))
+                            .setNegativeButton("取消",null)
+                            .setPositiveButton(stop ? "停止" : "结束",(confirm,which) -> IO.execute(() -> {
+                                try {
+                                    if (!BlackBoxCore.getBActivityManager().closeGuest(user,pkg,id,pid,stop))
+                                        message("任务或进程已变化，请刷新");
+                                } catch (Exception ex) {
+                                    LaunchLog.record("Close guest failed",ex);
+                                    message("操作失败");
+                                }
+                                host.runOnUiThread(() -> {
+                                    if (ball.isAttachedToWindow() && id!=host.getTaskId()) tasks();
+                                });
+                            })).show();
+                }).show();
+    }
+
+    private void show(ArrayList<Bundle> rows, java.util.Map<String,android.graphics.drawable.Drawable> icons) {
         LinearLayout list=new LinearLayout(host);
         list.setOrientation(LinearLayout.VERTICAL);
         ScrollView scroll=new ScrollView(host);
@@ -233,19 +272,38 @@ public final class TaskBall {
             TextView card=new TextView(host);
             card.setTextSize(15);
             card.setTextColor(current ? 0xff83f5df : 0xfff3f6fc);
-            card.setText("用户 "+user+"    ·    任务 "+id+"    ·    PID "+row.getInt("pid")
-                    +(current ? "    当前" : "")+"\n"+pkg+"\n"+page.substring(page.lastIndexOf('.')+1));
-            card.setPadding(dp(16),dp(14),dp(16),dp(14));
+            String state=id<0 ? "后台进程 · 无可切换任务" : (current ? "当前" : "后台任务")+" · #"+id;
+            card.setText(row.getString("label",pkg)+"  ·  用户 "+user+"\n"+state+"\nPID "+row.getInt("pid")
+                    +" · "+page.substring(page.lastIndexOf('.')+1));
+            card.setPadding(dp(12),dp(14),dp(4),dp(14));
+            android.graphics.drawable.Drawable icon=icons.get(pkg);
+            if (icon!=null) {
+                icon.setBounds(0,0,dp(34),dp(34));
+                card.setCompoundDrawables(icon,null,null,null);
+                card.setCompoundDrawablePadding(dp(10));
+            }
+            LinearLayout line=new LinearLayout(host);
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            line.addView(card,new LinearLayout.LayoutParams(0,-2,1));
+            TextView more=new TextView(host);
+            more.setText("⋮");
+            more.setContentDescription("管理 "+pkg+" 用户 "+user);
+            more.setTextColor(0xffffffff);
+            more.setTextSize(24);
+            more.setGravity(Gravity.CENTER);
+            more.setOnClickListener(v -> { dialog.dismiss(); actions(row); });
+            line.addView(more,dp(48),dp(56));
             GradientDrawable bg=new GradientDrawable();
             bg.setColor(current ? 0xff164342 : 0xff233148);
             bg.setCornerRadius(dp(14));
-            card.setBackground(bg);
+            line.setBackground(bg);
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
             lp.setMargins(dp(16),dp(6),dp(16),dp(6));
-            list.addView(card,lp);
+            list.addView(line,lp);
             card.setOnClickListener(v -> {
                 dialog.dismiss();
                 if (current) return;
+                if (id<0) { actions(row); return; }
                 IO.execute(() -> {
                     try {
                         if (ball.isAttachedToWindow() && !BlackBoxCore.getBActivityManager().bringTask(user,pkg,id))
@@ -259,7 +317,7 @@ public final class TaskBall {
         }
         AlertDialog.Builder builder=new AlertDialog.Builder(host).setTitle("多任务  ·  "+rows.size())
                 .setNegativeButton("关闭",null).setPositiveButton("刷新",(d,i)->tasks());
-        if (rows.isEmpty()) builder.setMessage("暂无运行中的分身任务");
+        if (rows.isEmpty()) builder.setMessage("暂无运行中的分身任务或进程");
         else builder.setView(scroll);
         dialog=builder.show();
     }

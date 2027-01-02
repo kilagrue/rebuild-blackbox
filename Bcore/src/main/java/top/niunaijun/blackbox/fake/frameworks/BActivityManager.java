@@ -28,6 +28,9 @@ import top.niunaijun.blackbox.entity.am.RunningServiceInfo;
 public class BActivityManager extends BlackManager<IBActivityManagerService> {
     public int ballPosition(int value) throws RemoteException { return getService().ballPosition(value); }
     public void openHostHome() throws RemoteException { getService().openHostHome(); }
+    public boolean closeGuest(int user, String pkg, int id, int pid, boolean stop) throws RemoteException {
+        return getService().closeGuest(user,pkg,id,pid,stop);
+    }
     public Bundle liveTasks() throws RemoteException { return getService().liveTasks(); }
     public boolean bringTask(int user, String pkg, int id) throws RemoteException {
         return getService().bringTask(user, pkg, id);

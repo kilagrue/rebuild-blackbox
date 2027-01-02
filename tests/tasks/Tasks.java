@@ -17,6 +17,8 @@ class ActivityManager {
         RecentTaskInfo info = new RecentTaskInfo();
         RecentTaskInfo getTaskInfo() { return info; }
         boolean moved;
+        boolean removed;
+        void finishAndRemoveTask() { removed=true; }
         void moveToFront() { moved=true; }
     }
 }
@@ -68,9 +70,18 @@ class Tasks {
         assert !x.restore(0,"A",11);
         List<Bundle> rows=new ArrayList<>();
         x.snapshot(rows);
-        assert rows.size()==3;
+        assert rows.size()==2 && x.mTasks.containsKey(11);
+        ActivityManager.AppTask third=x.add(1,14,"A");
+        assert !x.closeTask(0,"A",14,0);
+        assert !x.closeTask(1,"A",14,55);
+        assert !x.closeTask(1,"B",14,0);
+        assert !third.removed;
+        assert x.closeTask(1,"A",14,0) && third.removed;
+        assert !second.removed && !first.removed;
+        x.mAms.items.add(first);
         second.info.baseIntent.action="blackbox.task.0.A";
         assert !x.restore(1,"A",12);
+        assert !x.closeTask(1,"A",12,0);
         x.mTasks.get(12).activities.get(0).processRecord.alive=false;
         x.mTasks.get(13).activities.get(0).finished=true;
         rows.clear();

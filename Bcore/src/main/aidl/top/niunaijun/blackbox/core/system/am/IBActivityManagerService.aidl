@@ -19,6 +19,7 @@ import top.niunaijun.blackbox.entity.am.RunningServiceInfo;
 
 interface IBActivityManagerService {
     Bundle liveTasks();
+    boolean closeGuest(int userId, String pkg, int taskId, int pid, boolean stop);
     int ballPosition(int value);
     void openHostHome();
     boolean bringTask(int userId, String pkg, int taskId);

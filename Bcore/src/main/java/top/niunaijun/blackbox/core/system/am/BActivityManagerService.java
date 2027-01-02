@@ -65,6 +65,18 @@ public class BActivityManagerService extends IBActivityManagerService.Stub imple
         }
     }
 
+    @Override public boolean closeGuest(int user, String pkg, int id, int pid, boolean stop) {
+        if (user < 0 || pkg == null || pid <= 0) return false;
+        long token = Binder.clearCallingIdentity();
+        try {
+            UserSpace space = getOrCreateSpaceLocked(user);
+            synchronized (space.mStack) {
+                if (!stop) return space.mStack.closeTask(user,pkg,id,pid);
+                return BProcessManagerService.get().stopInstance(user,pkg,pid);
+            }
+        } finally { Binder.restoreCallingIdentity(token); }
+    }
+
     @Override public Bundle liveTasks() {
         Bundle result = new Bundle();
         java.util.ArrayList<Bundle> rows = new java.util.ArrayList<>();
@@ -72,6 +84,13 @@ public class BActivityManagerService extends IBActivityManagerService.Stub imple
         synchronized (mUserSpace) { spaces = new java.util.ArrayList<>(mUserSpace.values()); }
         for (UserSpace space : spaces) {
             synchronized (space.mStack) { space.mStack.snapshot(rows); }
+        }
+        for (Bundle proc : BProcessManagerService.get().liveProcesses()) {
+            boolean represented = false;
+            for (Bundle row : rows) {
+                if (row.getInt("pid") == proc.getInt("pid")) { represented=true; break; }
+            }
+            if (!represented) rows.add(proc);
         }
         result.putParcelableArrayList("tasks", rows);
         return result;

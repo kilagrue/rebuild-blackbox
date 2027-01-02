@@ -568,6 +568,37 @@ public class ActivityStack {
     }
 
     // A partial recent-task query must never invalidate live Activity tokens.
+    // A missing AppTask alone does not prove process death. Keep the tokens for
+    // later lifecycle callbacks but suppress cards that cannot be brought back.
+    private ActivityManager.AppTask systemTask(TaskRecord t) {
+        if (t.id < 0 || t.owner == null) return null;
+        String expected = "blackbox.task." + t.userId + "." + t.owner;
+        for (ActivityManager.AppTask item : mAms.getAppTasks()) {
+            try {
+                ActivityManager.RecentTaskInfo info = item.getTaskInfo();
+                if (info != null && info.id == t.id && info.baseIntent != null
+                        && expected.equals(info.baseIntent.getAction())) return item;
+            } catch (IllegalArgumentException removed) {
+                // Task disappeared while enumerating.
+            }
+        }
+        return null;
+    }
+
+    boolean closeTask(int user, String pkg, int id, int pid) {
+        synchronizeTasks();
+        TaskRecord t = mTasks.get(id);
+        if (t == null || t.userId != user || !pkg.equals(t.owner)) return false;
+        ActivityRecord top = t.getTopActivityRecord();
+        if (top == null || !pkg.equals(top.info.packageName) || top.processRecord.pid != pid) return false;
+        ActivityManager.AppTask item = systemTask(t);
+        if (item == null) return false;
+        item.finishAndRemoveTask();
+        mTasks.remove(id);
+        LaunchLog.record("Task removed user=" + user + " pkg=" + pkg + " task=" + id);
+        return true;
+    }
+
     private void synchronizeTasks() {
         java.util.Iterator<TaskRecord> tasks = mTasks.values().iterator();
         while (tasks.hasNext()) {
@@ -586,7 +617,7 @@ public class ActivityStack {
         synchronizeTasks();
         for (TaskRecord t : mTasks.values()) {
             ActivityRecord top = t.getTopActivityRecord();
-            if (top == null) continue;
+            if (top == null || systemTask(t) == null) continue;
             Bundle row = new Bundle();
             row.putInt("user", t.userId);
             row.putInt("id", t.id);

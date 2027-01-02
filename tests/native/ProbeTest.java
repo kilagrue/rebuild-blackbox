@@ -10,6 +10,8 @@ public class ProbeTest {
         Path root = Paths.get(args[0]), input = root.resolve("java"), output = root.resolve("回读.txt");
         String marker = UUID.randomUUID().toString();
         Path absent = root.resolve("absent");
+        NativeProbe.files(absent.toString());
+        if (Files.exists(absent)) throw new AssertionError("cleanup");
         Files.writeString(input, marker);
         try {
             NativeProbe.run(absent.toString(), -1, marker);

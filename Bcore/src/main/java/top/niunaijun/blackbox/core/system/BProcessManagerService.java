@@ -261,6 +261,42 @@ public class BProcessManagerService implements ISystemService {
         }
     }
 
+    public List<Bundle> liveProcesses() {
+        List<Bundle> rows = new ArrayList<>();
+        synchronized (mProcessLock) {
+            for (ProcessRecord p : mPidsSelfLocked) {
+                if (p.pid <= 0 || p.bActivityThread == null || !p.bActivityThread.asBinder().isBinderAlive()) continue;
+                Bundle row = new Bundle();
+                row.putInt("user", p.userId);
+                row.putInt("id", -1);
+                row.putInt("pid", p.pid);
+                row.putString("pkg", p.getPackageName());
+                row.putString("page", p.processName);
+                rows.add(row);
+            }
+        }
+        return rows;
+    }
+
+    public boolean stopInstance(int user, String pkg, int pid) {
+        synchronized (mProcessLock) {
+            ProcessRecord selected = findProcessByPid(pid);
+            if (selected == null || selected.userId != user || !selected.getPackageName().equals(pkg)
+                    || !selected.bActivityThread.asBinder().isBinderAlive()) return false;
+            Map<String, ProcessRecord> group = mProcessMap.get(selected.buid);
+            if (group == null || group.get(selected.processName) != selected) return false;
+            for (ProcessRecord p : new ArrayList<>(group.values())) {
+                if (p.userId == user && p.getPackageName().equals(pkg)) {
+                    group.remove(p.processName);
+                    mPidsSelfLocked.remove(p);
+                    if (p.bActivityThread != null && p.bActivityThread.asBinder().isBinderAlive()) p.kill();
+                }
+            }
+            if (group.isEmpty()) mProcessMap.remove(selected.buid);
+            return true;
+        }
+    }
+
     public void killPackageAsUser(String packageName, int userId) {
         synchronized (mProcessLock) {
             int buid = BUserHandle.getUid(userId, BPackageManagerService.get().getAppId(packageName));

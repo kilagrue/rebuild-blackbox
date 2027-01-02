@@ -97,3 +97,43 @@ JNIEXPORT void JNICALL Java_top_rebuild_blackbox_1tester_NativeProbe_move(
     jclass ex = (*env)->FindClass(env, "java/io/IOException");
     if (ex) (*env)->ThrowNew(env, ex, message);
 }
+
+JNIEXPORT void JNICALL Java_top_rebuild_blackbox_1tester_NativeProbe_files(
+        JNIEnv *env, jclass type, jstring directory) {
+    (void)type;
+    const char *root = (*env)->GetStringUTFChars(env, directory, NULL);
+    if (!root) return;
+    char a[PATH_MAX], b[PATH_MAX], msg[256];
+    int made = 0, fd = -1, err = 0;
+    struct stat st;
+    const char *stage = "path";
+#define STEP(expr) do { stage = #expr; if (!(expr)) { err = errno ? errno : EIO; goto done; } } while (0)
+    if (strlen(root)+8 >= PATH_MAX) { err=ENAMETOOLONG; goto done; }
+    snprintf(a,sizeof(a),"%s/a",root);
+    snprintf(b,sizeof(b),"%s/b",root);
+    STEP(mkdir(root,0700)==0);
+    made=1;
+    STEP(access(root,W_OK)==0);
+    STEP((fd=open(a,O_CREAT|O_EXCL|O_WRONLY,0600))>=0);
+    STEP(write(fd,"x",1)==1);
+    close(fd); fd=-1;
+    STEP(stat(a,&st)==0 && st.st_size==1);
+    STEP(rename(a,b)==0);
+    STEP(lstat(b,&st)==0 && S_ISREG(st.st_mode));
+    STEP(unlink(b)==0);
+    STEP(mkdirat(AT_FDCWD,a,0700)==0);
+    STEP(renameat(AT_FDCWD,a,AT_FDCWD,b)==0);
+    STEP(faccessat(AT_FDCWD,b,F_OK,0)==0);
+    STEP(fstatat(AT_FDCWD,b,&st,0)==0 && S_ISDIR(st.st_mode));
+    STEP(unlinkat(AT_FDCWD,b,AT_REMOVEDIR)==0);
+    STEP(rmdir(root)==0);
+done:
+    if (fd>=0) close(fd);
+    if (err && made) { unlink(a); unlink(b); rmdir(a); rmdir(b); rmdir(root); }
+    (*env)->ReleaseStringUTFChars(env,directory,root);
+    if (err) {
+        snprintf(msg,sizeof(msg),"%s errno=%d (%s)",stage,err,strerror(err));
+        (*env)->ThrowNew(env,(*env)->FindClass(env,"java/io/IOException"),msg);
+    }
+#undef STEP
+}

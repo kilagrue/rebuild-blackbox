@@ -184,11 +184,20 @@ public class MainActivity extends Activity {
             else if (!marker.equals(now)) log(警告, "页面或进程发生重建，原标记 " + marker);
             else log("页面标记一致");
         });
+        test("C · 私有目录增删改查", () -> fileOps("/data/user/0/top.rebuild.blackbox_tester/files"));
+        test("C · 外部目录增删改查", () -> fileOps("/storage/emulated/0/Android/data/top.rebuild.blackbox_tester/files"));
         if (active != null && !waiting) {
             log(警告, "界面重建，测试中断");
             finishLog();
         }
         enableTests(active == null);
+    }
+
+    private void fileOps(String root) throws IOException {
+        File dir = new File(root, "目录-" + UUID.randomUUID());
+        NativeProbe.files(dir.getAbsolutePath());
+        if (dir.exists()) throw new IOException("Java 仍可见测试目录");
+        log(root + " · 创建、属性、访问、重命名、删除及 at 变体通过");
     }
 
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
