@@ -571,19 +571,53 @@ public class MainActivity extends Activity {
         File root = new File(getFilesDir(), "bb-watch-" + UUID.randomUUID());
         if (!root.mkdir()) throw new IOException("无法创建独立监听目录");
         try {
-            watchEvents(root);
+            log("按目录路径监听 · PID=" + android.os.Process.myPid());
+            try {
+                watchEvents(root, root.getAbsolutePath());
+            } catch (IOException primary) {
+                log(报错, "目录路径测试失败 · " + primary.getMessage());
+                // Run only after stopWatching(). Concurrent registrations on the same
+                // inode can replace the observer in Android's descriptor map.
+                try (ParcelFileDescriptor dir = ParcelFileDescriptor.open(root, ParcelFileDescriptor.MODE_READ_ONLY)) {
+                    log("对照 · 通过当前进程已打开的同一目录监听");
+                    watchEvents(root, "/proc/self/fd/" + dir.getFd());
+                    log("描述符对照通过，原路径测试仍失败");
+                } catch (Exception control) {
+                    if (control instanceof InterruptedException) Thread.currentThread().interrupt();
+                    primary.addSuppressed(control);
+                    log(报错, "描述符对照失败 · " + control);
+                }
+                throw primary;
+            }
         } finally {
             if (!root.delete()) log(警告, "未清理监听目录");
         }
     }
 
-    private void watchEvents(File root) throws Exception {
+    private void describeObserver(FileObserver observer) {
+        // Public startWatching() returns void. Some releases hide the result.
+        String registration = "系统未公开";
+        for (String field : new String[]{"mDescriptors", "mDescriptor"}) {
+            try {
+                java.lang.reflect.Field f = FileObserver.class.getDeclaredField(field);
+                f.setAccessible(true);
+                Object value = f.get(observer);
+                registration = value instanceof int[] ? Arrays.toString((int[]) value) : String.valueOf(value);
+                break;
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+                // Diagnostic only. Actual callbacks decide pass/fail.
+            }
+        }
+        log("监听注册 wd=" + registration);
+    }
+
+    private void watchEvents(File root, String watchPath) throws Exception {
         File target = new File(root, "监听-" + UUID.randomUUID());
         AtomicInteger callbacks = new AtomicInteger();
         AtomicInteger matching = new AtomicInteger();
         CountDownLatch created = new CountDownLatch(1);
         CountDownLatch deleted = new CountDownLatch(1);
-        FileObserver observer = new FileObserver(root.getAbsolutePath(), FileObserver.CREATE | FileObserver.DELETE) {
+        FileObserver observer = new FileObserver(watchPath, FileObserver.CREATE | FileObserver.DELETE) {
             @Override public void onEvent(int event, String name) {
                 callbacks.incrementAndGet();
                 if (!target.getName().equals(name)) return;
@@ -595,6 +629,7 @@ public class MainActivity extends Activity {
         boolean owned = false;
         try {
             observer.startWatching();
+            describeObserver(observer);
             owned = target.createNewFile();
             if (!owned) throw new IOException("无法创建监听测试文件");
             boolean sawCreate = created.await(3, TimeUnit.SECONDS);

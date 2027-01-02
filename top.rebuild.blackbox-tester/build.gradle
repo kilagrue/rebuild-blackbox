@@ -14,8 +14,8 @@ android {
         applicationId "top.rebuild.blackbox_tester"
         minSdkVersion 21
         targetSdkVersion 30
-        versionCode 12
-        versionName "1.6.1"
+        versionCode 13
+        versionName "1.6.2"
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
