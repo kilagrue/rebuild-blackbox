@@ -5,6 +5,9 @@ import android.app.Activity;
 import android.app.Application;
 import android.app.Instrumentation;
 import android.content.Context;
+import android.content.ContextWrapper;
+import top.niunaijun.blackbox.core.IOCore;
+import top.niunaijun.blackbox.storage.VirtualPaths;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.os.Bundle;
@@ -116,6 +119,26 @@ public final class AppInstrumentation extends BaseInstrumentationDelegate implem
         HookManager.get().checkEnv(IActivityClientProxy.class);
         ActivityInfo info = BRActivity.get(activity).mActivityInfo();
         ContextCompat.fix(activity);
+        VirtualPaths view = IOCore.get().paths();
+        if (view != null && view.mode == VirtualPaths.Mode.NATIVE_FILES) {
+            // Activity delegates files queries to its own base, not Application.
+            Context base = activity.getBaseContext();
+            if (base != null && !(base instanceof WebDirectoryContext)) {
+                try {
+                    Field field = ContextWrapper.class.getDeclaredField("mBase");
+                    field.setAccessible(true);
+                    Context wrapped = WebDirectoryContext.wrap(base);
+                    if (wrapped != base && field.get(activity) == base) {
+                        field.set(activity, wrapped);
+                        LaunchLog.record("Activity: native files context installed");
+                    } else {
+                        LaunchLog.record("Activity: native files context skipped");
+                    }
+                } catch (ReflectiveOperationException | RuntimeException failure) {
+                    LaunchLog.record("Activity: native files context unavailable", failure);
+                }
+            }
+        }
         ActivityCompat.fix(activity);
         if (info.theme != 0) {
             activity.getTheme().applyStyle(info.theme, true);

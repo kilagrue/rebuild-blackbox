@@ -16,7 +16,7 @@ public final class VirtualPaths {
     }
 
     public enum Mode {
-        OFF, ALL, WEB_DIR, FILES, INFO, CONTEXT, CACHE, WEB_CANONICAL, CANONICAL;
+        OFF, ALL, WEB_DIR, NATIVE_FILES, FILES, INFO, CONTEXT, CACHE, WEB_CANONICAL, CANONICAL;
 
         public static Mode parse(String value) {
             for (Mode mode : values()) if (mode.name().equals(value)) return mode;
@@ -24,6 +24,16 @@ public final class VirtualPaths {
         }
     }
     public final Mode mode;
+    // Only expose the selected app's own files trees on the primary volume.
+    public String nativeFiles(String input) {
+        if (mode != Mode.NATIVE_FILES || input == null) return input;
+        String path = logical(input);
+        if (under(path, data + "/files") || under(path, device + "/files")
+                || under(path, external + "/Android/data/" + packageName + "/files"))
+            return backing(path);
+        return input;
+    }
+
     // ContextImpl.getDir builds app_<name> without calling canonicalize().
     // Only the current process suffix and the unsuffixed WebView name qualify.
     public String applicationDir(String input, String name, String suffix) {

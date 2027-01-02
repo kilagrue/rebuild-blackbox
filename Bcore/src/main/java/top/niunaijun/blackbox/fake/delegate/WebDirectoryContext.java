@@ -14,7 +14,7 @@ final class WebDirectoryContext extends ContextWrapper {
 
     static Context wrap(Context context) {
         VirtualPaths view = IOCore.get().paths();
-        if (view == null || view.mode != VirtualPaths.Mode.WEB_DIR
+        if (view == null || (view.mode != VirtualPaths.Mode.WEB_DIR && view.mode != VirtualPaths.Mode.NATIVE_FILES)
                 || !view.packageName.equals(context.getPackageName())) return context;
         return new WebDirectoryContext(context, view);
     }
@@ -23,6 +23,29 @@ final class WebDirectoryContext extends ContextWrapper {
         super(base);
         paths = view;
         suffix = BActivityThread.getUserId() + ":" + view.packageName + ":" + BActivityThread.getAppProcessName();
+    }
+
+    private File files(File original) {
+        if (original == null || paths.mode != VirtualPaths.Mode.NATIVE_FILES) return original;
+        String input = original.getAbsolutePath();
+        String mapped = paths.nativeFiles(input);
+        return input.equals(mapped) ? original : new File(mapped);
+    }
+
+    @Override public File getFilesDir() {
+        return files(super.getFilesDir());
+    }
+
+    @Override public File getExternalFilesDir(String type) {
+        return files(super.getExternalFilesDir(type));
+    }
+
+    @Override public File[] getExternalFilesDirs(String type) {
+        File[] original = super.getExternalFilesDirs(type);
+        if (original == null || paths.mode != VirtualPaths.Mode.NATIVE_FILES) return original;
+        File[] result = original.clone();
+        for (int i = 0; i < result.length; i++) result[i] = files(result[i]);
+        return result;
     }
 
     @Override public File getDir(String name, int mode) {

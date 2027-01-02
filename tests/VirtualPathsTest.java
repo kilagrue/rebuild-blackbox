@@ -54,6 +54,13 @@ public class VirtualPathsTest {
             }
             check(v.data, probe.applicationDir(v.data, "webview", processSuffix));
             check(v.external, probe.applicationDir(v.external, "webview", processSuffix));
+            boolean files = mode == Mode.NATIVE_FILES;
+            String tailFiles = "/Android/data/org.sample/files";
+            check((files ? ce : v.data) + "/files", probe.nativeFiles(v.data + "/files"));
+            check((files ? disk : v.external) + tailFiles + "/Music", probe.nativeFiles(v.external + tailFiles + "/Music"));
+            for (String other : new String[]{v.data, v.data + "/cache", v.data + "/files2",
+                    v.external + "/Android/data/org.sample.other/files", v.external + "/Download",
+                    v.external + tailFiles + "/../cache"}) check(other, probe.nativeFiles(other));
             boolean all = mode == Mode.ALL;
             boolean canonical = all || mode == Mode.CANONICAL;
             check(all || mode == Mode.INFO ? ce : v.data, probe.present(ce, Mode.INFO));
