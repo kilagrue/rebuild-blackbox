@@ -42,6 +42,29 @@ public class BActivityManagerService extends IBActivityManagerService.Stub imple
     public static final String TAG = "BActivityManagerService";
     private static final BActivityManagerService sService = new BActivityManagerService();
     private final Map<Integer, UserSpace> mUserSpace = new HashMap<>();
+    // Only the host service accesses these preferences. Guest processes use Binder.
+    @Override public int ballPosition(int value) {
+        android.content.SharedPreferences prefs = BlackBoxCore.getContext()
+                .getSharedPreferences("task_ball", Context.MODE_PRIVATE);
+        if (value >= 0 && value < 40004) prefs.edit().putInt("position", value).apply();
+        return prefs.getInt("position", 16201);
+    }
+
+    @Override public void openHostHome() {
+        long identity = Binder.clearCallingIdentity();
+        try {
+            // Use the host Context, outside the guest's virtual activity resolver.
+            Intent home = new Intent().setClassName(BlackBoxCore.getHostPkg(),
+                    "top.niunaijun.blackboxa.view.main.MainActivity");
+            home.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                    | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            BlackBoxCore.getContext().startActivity(home);
+            top.niunaijun.blackbox.core.LaunchLog.record("Host home requested");
+        } finally {
+            Binder.restoreCallingIdentity(identity);
+        }
+    }
+
     @Override public Bundle liveTasks() {
         Bundle result = new Bundle();
         java.util.ArrayList<Bundle> rows = new java.util.ArrayList<>();

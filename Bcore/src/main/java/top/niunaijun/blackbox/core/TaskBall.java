@@ -1,8 +1,6 @@
 package top.niunaijun.blackbox.core;
 
 import android.app.Activity;
-import android.app.ActivityManager;
-import android.content.ComponentName;
 import android.app.AlertDialog;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -17,8 +15,9 @@ import top.niunaijun.blackbox.BlackBoxCore;
 /** Window-local control. No overlay permission or background service. */
 public final class TaskBall {
     private static final ExecutorService IO = Executors.newSingleThreadExecutor();
-    private static float heightFraction = .62f;
-    private static boolean right = true;
+    private final BallPosition pos=new BallPosition();
+    private int revision;
+    private boolean touching;
     private final Activity host;
     private final FrameLayout decor;
     private final TextView ball;
@@ -29,52 +28,129 @@ public final class TaskBall {
         decor = root;
         ball = new TextView(a);
         ball.setTag(this);
-        ball.setText("◈");
         ball.setTextSize(22);
         ball.setTextColor(0xffffffff);
         ball.setGravity(Gravity.CENTER);
-        ball.setContentDescription("黑盒菜单");
-        GradientDrawable circle = new GradientDrawable();
-        circle.setShape(GradientDrawable.OVAL);
-        circle.setColor(0xd5213046);
-        circle.setStroke(dp(1), 0xff68ddca);
-        ball.setBackground(circle);
         ball.setElevation(dp(12));
-        ball.setOnClickListener(v -> menu());
+        ball.setVisibility(View.INVISIBLE);
+        ball.setOnClickListener(v -> { if (!pos.hidden) menu(); });
         ball.setOnTouchListener(new View.OnTouchListener() {
             float x, y, left, top;
             boolean moved;
             public boolean onTouch(View v, MotionEvent e) {
-                float dx = e.getRawX()-x, dy = e.getRawY()-y;
+                float dx=e.getRawX()-x, dy=e.getRawY()-y;
                 switch (e.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
+                        touching=true;
                         x=e.getRawX(); y=e.getRawY(); left=v.getX(); top=v.getY(); moved=false;
-                        return true;
+                        break;
                     case MotionEvent.ACTION_MOVE:
+                        if (pos.hidden || !touching) break;
                         if (Math.hypot(dx,dy)>dp(6)) moved=true;
                         if (moved) {
                             v.setX(Math.max(0,Math.min(left+dx,decor.getWidth()-v.getWidth())));
                             v.setY(Math.max(0,Math.min(top+dy,decor.getHeight()-v.getHeight())));
                         }
-                        return true;
+                        break;
                     case MotionEvent.ACTION_UP:
-                        if (!moved) return v.performClick();
-                        right=v.getX()+v.getWidth()/2f>decor.getWidth()/2f;
-                        heightFraction=v.getY()/Math.max(1,decor.getHeight());
+                        if (!touching) break;
+                        touching=false;
+                        if (pos.hidden) {
+                            if (pos.wake(dx,dy,dp(28))) hide(false);
+                        } else if (!moved) {
+                            v.performClick();
+                        } else {
+                            pos.right=v.getX()+v.getWidth()/2f>decor.getWidth()/2f;
+                            pos.fraction=v.getY()/Math.max(1,decor.getHeight());
+                            boolean edge=pos.right ? v.getX()+v.getWidth()>=decor.getWidth()-1 : v.getX()<=1;
+                            hide(edge);
+                        }
+                        break;
+                    case MotionEvent.ACTION_CANCEL:
+                        touching=false;
                         place();
-                        return true;
-                    default: return true;
+                        break;
                 }
+                return true;
             }
         });
-        decor.addView(ball, new FrameLayout.LayoutParams(dp(42),dp(42),Gravity.TOP|Gravity.LEFT));
-        ball.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> place());
+        decor.addView(ball,new FrameLayout.LayoutParams(dp(42),dp(42),Gravity.TOP|Gravity.LEFT));
+        decor.addOnLayoutChangeListener(layout);
+        decor.getViewTreeObserver().addOnWindowFocusChangeListener(focus);
+        sync(false);
     }
 
     private int dp(int n) { return Math.round(n*host.getResources().getDisplayMetrics().density); }
+    private final View.OnLayoutChangeListener layout=(v,l,t,r,b,ol,ot,or,ob) -> place();
+    private final ViewTreeObserver.OnWindowFocusChangeListener focus=focused -> {
+        if (focused) sync(false);
+    };
+
+    private void hide(boolean hidden) {
+        pos.hidden=hidden;
+        render();
+        sync(true);
+    }
+
+    private void sync(boolean save) {
+        int version=++revision;
+        int value=save ? pos.encode() : -1;
+        IO.execute(() -> {
+            int stored;
+            try {
+                stored=BlackBoxCore.getBActivityManager().ballPosition(value);
+            } catch (Exception e) {
+                LaunchLog.record("Ball state unavailable",e);
+                stored=-1;
+            }
+            final int result=stored;
+            if (!save) host.runOnUiThread(() -> {
+                if (version!=revision || touching || ball.getParent()!=decor) return;
+                pos.read(result);
+                render();
+            });
+        });
+    }
+
+    private void render() {
+        GradientDrawable shape=new GradientDrawable();
+        int width=dp(pos.hidden ? 20 : 42);
+        FrameLayout.LayoutParams params=(FrameLayout.LayoutParams)ball.getLayoutParams();
+        params.width=width;
+        ball.setLayoutParams(params);
+        ball.setClickable(!pos.hidden);
+        ball.setFocusable(!pos.hidden);
+        ball.setText(pos.hidden ? "" : "◈");
+        ball.setContentDescription(pos.hidden ? "向内滑动唤醒黑盒菜单" : "黑盒菜单");
+        if (pos.hidden) {
+            shape.setCornerRadius(dp(2));
+            shape.setColor(0x8054afa4);
+            int gap=width-dp(3);
+            ball.setBackground(new android.graphics.drawable.InsetDrawable(shape,
+                    pos.right ? gap : 0,dp(6),pos.right ? 0 : gap,dp(6)));
+        } else {
+            shape.setShape(GradientDrawable.OVAL);
+            shape.setColor(0xd5213046);
+            shape.setStroke(dp(1),0xff68ddca);
+            ball.setBackground(shape);
+        }
+        ball.setVisibility(View.VISIBLE);
+        // Bcore compiles against API 28. Exclude only the wake strip on Android 10+.
+        if (android.os.Build.VERSION.SDK_INT>=29) {
+            try {
+                java.util.List<android.graphics.Rect> area=pos.hidden
+                        ? Collections.singletonList(new android.graphics.Rect(0,0,width,dp(42)))
+                        : Collections.emptyList();
+                View.class.getMethod("setSystemGestureExclusionRects",java.util.List.class).invoke(ball,area);
+            } catch (ReflectiveOperationException ignored) {}
+        }
+        place();
+    }
+
     private void place() {
-        ball.setX(right ? decor.getWidth()-dp(48) : dp(6));
-        ball.setY(Math.max(dp(32), Math.min(decor.getHeight()-dp(96), decor.getHeight()*heightFraction)));
+        if (touching) return;
+        ball.setX(pos.right ? decor.getWidth()-dp(pos.hidden ? 20 : 48) : dp(pos.hidden ? 0 : 6));
+        ball.setY(Math.max(dp(32), Math.min(decor.getHeight()-dp(96), decor.getHeight()*pos.fraction)));
     }
 
     public static void attach(Activity a) {
@@ -95,40 +171,31 @@ public final class TaskBall {
             if (tag instanceof TaskBall) {
                 TaskBall control=(TaskBall)tag;
                 if (control.dialog!=null) control.dialog.dismiss();
+                frame.removeOnLayoutChangeListener(control.layout);
+                frame.getViewTreeObserver().removeOnWindowFocusChangeListener(control.focus);
                 frame.removeViewAt(i);
             }
         }
     }
 
     private void home() {
+        if (host.getClass().getName().equals("top.niunaijun.blackboxa.view.main.MainActivity")) return;
         IO.execute(() -> {
             try {
-                ActivityManager manager = (ActivityManager) BlackBoxCore.getContext()
-                        .getSystemService(Activity.ACTIVITY_SERVICE);
-                for (ActivityManager.AppTask task : manager.getAppTasks()) {
-                    ActivityManager.RecentTaskInfo entry = task.getTaskInfo();
-                    if (entry == null || entry.baseIntent == null) continue;
-                    ComponentName component = entry.baseIntent.getComponent();
-                    if (component == null || !BlackBoxCore.getHostPkg().equals(component.getPackageName())) continue;
-                    String name = component.getClassName();
-                    if (name.endsWith(".view.main.MainActivity") || name.endsWith(".view.main.WelcomeActivity")) {
-                        if (ball.isAttachedToWindow()) task.moveToFront();
-                        return;
-                    }
-                }
-            } catch (RuntimeException ex) {
-                LaunchLog.record("Host task unavailable", ex);
+                BlackBoxCore.getBActivityManager().openHostHome();
+            } catch (Exception e) {
+                LaunchLog.record("Host home failed",e);
+                message("返回黑盒失败，请查看启动日志");
             }
-            message("黑盒主页任务已关闭，请从桌面打开");
         });
     }
 
     private void menu() {
         dialog=new AlertDialog.Builder(host).setTitle("黑盒")
-                .setItems(new String[]{"多任务","返回黑盒","本次隐藏悬浮球"}, (d,i) -> {
+                .setItems(new String[]{"多任务","返回黑盒","贴边隐藏"}, (d,i) -> {
                     if (i==0) tasks();
                     else if (i==1) home();
-                    else ball.setVisibility(View.GONE);
+                    else hide(true);
                 }).show();
     }
 
