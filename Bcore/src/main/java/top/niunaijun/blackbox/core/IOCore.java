@@ -56,7 +56,6 @@ public class IOCore {
         if (!redirectFile.exists()) {
             FileUtils.mkdirs(redirectPath);
         }
-        NativeCore.addIORule(origPath, redirectPath);
     }
 
     public void addBlackRedirect(String path) {

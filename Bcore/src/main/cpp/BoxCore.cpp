@@ -86,6 +86,7 @@ HOOK_JNI(jlong, sqliteOpen, JNIEnv *env, jclass clazz, jstring path, jint flags,
 void nativeHook(JNIEnv *env) {
     BaseHook::init(env);
     UnixFileSystemHook::init(env);
+    IO::installFileHooks(env);
     if (VMEnv.api_level >= 27 && !orig_sqliteOpen) {
         JniHook::HookJniFun(env, "android/database/sqlite/SQLiteConnection", "nativeOpen",
                             "(Ljava/lang/String;ILjava/lang/String;ZZII)J",
@@ -120,20 +121,13 @@ void init(JNIEnv *env, jobject clazz, jint api_level) {
     JniHook::InitJniHook(env, api_level);
 }
 
-void addIORule(JNIEnv *env, jclass clazz, jstring target_path,
-               jstring relocate_path) {
-    IO::addRule(env->GetStringUTFChars(target_path, JNI_FALSE),
-                env->GetStringUTFChars(relocate_path, JNI_FALSE));
-}
 
 void enableIO(JNIEnv *env, jclass clazz) {
-    IO::init(env);
     nativeHook(env);
 }
 
 static JNINativeMethod gMethods[] = {
         {"hideXposed", "()V",                                     (void *) hideXposed},
-        {"addIORule",  "(Ljava/lang/String;Ljava/lang/String;)V", (void *) addIORule},
         {"enableIO",   "()V",                                     (void *) enableIO},
         {"init",       "(I)V",                                    (void *) init},
 };

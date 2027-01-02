@@ -1,78 +1,62 @@
-//
-// Created by Milk on 4/10/21.
-//
-
 #include "IO.h"
-#include "Log.h"
+#include "BoxCore.h"
+#include "JniHook/JniHook.h"
 
-jmethodID getAbsolutePathMethodId;
-
-list<IO::RelocateInfo> relocate_rule;
-
-char *replace(const char *str, const char *src, const char *dst) {
-    const char *pos = str;
-    int count = 0;
-    while ((pos = strstr(pos, src))) {
-        count++;
-        pos += strlen(src);
-    }
-
-    size_t result_len = strlen(str) + (strlen(dst) - strlen(src)) * count + 1;
-    char *result = (char *) malloc(result_len);
-    memset(result, 0, strlen(result));
-
-    const char *left = str;
-    const char *right = nullptr;
-
-    while ((right = strstr(left, src))) {
-        strncat(result, left, right - left);
-        strcat(result, dst);
-        right += strlen(src);
-        left = right;
-    }
-    strcat(result, left);
-    return result;
-}
-
-const char *IO::redirectPath(const char *__path) {
-    list<IO::RelocateInfo>::iterator iterator;
-    for (iterator = relocate_rule.begin(); iterator != relocate_rule.end(); ++iterator) {
-        IO::RelocateInfo info = *iterator;
-        if (strstr(__path, info.targetPath) && !strstr(__path, "/blackbox/")) {
-            char *ret = replace(__path, info.targetPath, info.relocatePath);
-            // ALOGD("redirectPath %s  => %s", __path, ret);
-            return ret;
-        }
-    }
-    return __path;
-}
-
+// Use the same user-scoped rules as Java, including backing path validation.
 jstring IO::redirectPath(JNIEnv *env, jstring path) {
-//    const char * pathC = env->GetStringUTFChars(path, JNI_FALSE);
-//    const char *redirect = redirectPath(pathC);
-//    env->ReleaseStringUTFChars(path, pathC);
-//    return env->NewStringUTF(redirect);
-    return BoxCore::redirectPathString(env, path);
+    return path ? BoxCore::redirectPathString(env, path) : nullptr;
 }
 
 jobject IO::redirectPath(JNIEnv *env, jobject path) {
-//    auto pathStr =
-//            reinterpret_cast<jstring>(env->CallObjectMethod(path, getAbsolutePathMethodId));
-//    jstring redirect = redirectPath(env, pathStr);
-//    jobject file = env->NewObject(fileClazz, fileNew, redirect);
-//    env->DeleteLocalRef(pathStr);
-//    env->DeleteLocalRef(redirect);
-    return BoxCore::redirectPathFile(env, path);
+    return path ? BoxCore::redirectPathFile(env, path) : nullptr;
 }
 
-void IO::addRule(const char *targetPath, const char *relocatePath) {
-    IO::RelocateInfo info{};
-    info.targetPath = targetPath;
-    info.relocatePath = relocatePath;
-    relocate_rule.push_back(info);
+namespace {
+HOOK_JNI(jlong, zipOpen, JNIEnv *env, jclass cls, jstring path, jint mode,
+         jlong modified, jboolean mmap) {
+    jstring target = IO::redirectPath(env, path);
+    if (env->ExceptionCheck()) return 0;
+    return orig_zipOpen(env, cls, target, mode, modified, mmap);
 }
 
-void IO::init(JNIEnv *env) {
-    jclass tmpFile = env->FindClass("java/io/File");
-    getAbsolutePathMethodId = env->GetMethodID(tmpFile, "getAbsolutePath", "()Ljava/lang/String;");
+HOOK_JNI(jint, watchOne, JNIEnv *env, jobject self, jint fd, jstring path, jint mask) {
+    jstring target = IO::redirectPath(env, path);
+    if (env->ExceptionCheck()) return -1;
+    return orig_watchOne(env, self, fd, target, mask);
+}
+
+HOOK_JNI(void, watchMany, JNIEnv *env, jobject self, jint fd, jobjectArray paths,
+         jint mask, jintArray descriptors) {
+    if (!paths) return orig_watchMany(env, self, fd, paths, mask, descriptors);
+    jsize count = env->GetArrayLength(paths);
+    jclass strings = env->FindClass("java/lang/String");
+    if (!strings) return;
+    jobjectArray mapped = env->NewObjectArray(count, strings, nullptr);
+    if (!mapped) return;
+    // Resolve the whole batch before registering watches. Keep descriptor order.
+    for (jsize i = 0; i < count; ++i) {
+        if (env->PushLocalFrame(4) < 0) return;
+        auto path = static_cast<jstring>(env->GetObjectArrayElement(paths, i));
+        if (!env->ExceptionCheck()) {
+            jstring target = IO::redirectPath(env, path);
+            if (!env->ExceptionCheck()) env->SetObjectArrayElement(mapped, i, target);
+        }
+        env->PopLocalFrame(nullptr);
+        if (env->ExceptionCheck()) return;
+    }
+    orig_watchMany(env, self, fd, mapped, mask, descriptors);
+}
+}
+
+void IO::installFileHooks(JNIEnv *env) {
+    if (!orig_zipOpen)
+        JniHook::HookJniFun(env, "java/util/zip/ZipFile", "open", "(Ljava/lang/String;IJZ)J",
+                            (void *) new_zipOpen, (void **) &orig_zipOpen, true);
+    const char *observer = "android/os/FileObserver$ObserverThread";
+    if (!orig_watchMany)
+        JniHook::HookJniFun(env, observer, "startWatching", "(I[Ljava/lang/String;I[I)V",
+                            (void *) new_watchMany, (void **) &orig_watchMany, false);
+    if (!orig_watchMany && !orig_watchOne)
+        JniHook::HookJniFun(env, observer, "startWatching", "(ILjava/lang/String;I)I",
+                            (void *) new_watchOne, (void **) &orig_watchOne, false);
 }

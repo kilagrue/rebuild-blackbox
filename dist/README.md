@@ -1,6 +1,6 @@
-# BlackBox 2.4.18 测试安装包
+# BlackBox 2.4.19 测试安装包
 
-这两个 Debug 包包含 release/2.4.18 分支的启动兼容性修改。请根据分身应用的架构选择版本，手机也必须支持该架构。
+这两个 Debug 包包含 release/2.4.19 分支的启动兼容性修改。请根据分身应用的架构选择版本，手机也必须支持该架构。
 
 | 文件 | 应用架构 | 宿主包名 |
 | --- | --- | --- |
@@ -24,7 +24,7 @@
 
 ## 2.2.0 测试重点
 
-版本代码为 36。请在 Android 13 上测试冷启动、加载原生库、图片文件名和分身用户间的数据隔离，并在 Android 10 上回归测试。
+版本代码为 37。请在 Android 13 上测试冷启动、加载原生库、图片文件名和分身用户间的数据隔离，并在 Android 10 上回归测试。
 
 - 从 2.2.3 起，Pictures 与其他目录一样映射至虚拟磁盘。
 - 外部存储在进程初始化时不可用，分身会使用宿主内部的 blackbox/external 目录。恢复挂载后重启进程可能切回外部目录，两处文件不会自动同步。
@@ -71,7 +71,7 @@ java -cp build/path-tests PathMappingTest
 
 ## 附属测试工具
 
-[工具☆黑盒测试员 1.5.0](BlackBoxTester-debug.apk) · [工程及对照测试方法](../top.rebuild.blackbox-tester/README.md)
+[工具☆黑盒测试员 1.6.0](BlackBoxTester-debug.apk) · [工程及对照测试方法](../top.rebuild.blackbox-tester/README.md)
 
 ## 2.3.0 虚拟磁盘选择器
 
@@ -189,3 +189,9 @@ Android 12 及以上版本中，分身 Context 直接调用系统服务时使用
 默认启用 WEB_DIR。指定包名的手动模式优先，清空包名恢复自动设置。应用可通过 Application.getDir 查询自身 WebView 目录的实际宿主路径。可在设置 → 其他关闭自动兼容，修改后强行停止黑盒再启动。保留各用户原有目录及进程后缀，未迁移数据。
 
 测试员 1.5.0 支持跨进程持久化和双用户对照。用户 0 写 A，用户 1 写 B，等待几秒后强行停止黑盒，再分别验证 A、B。详细步骤见测试员 README。
+
+## 2.4.19 原生文件入口
+
+ZipFile.open 和 FileObserver.startWatching 的匹配 JNI 签名沿用当前用户的路径映射。批量监听按原顺序先转换所有路径，转换失败时不提交监听。移除未使用的原生字符串规则表。保留 2.4.18 的 WebView 兼容策略及宿主路径例外。此版本未接管第三方动态库直接调用 libc 或系统调用的文件访问。
+
+使用 Linux JDK 11、C++ 编译器，在仓库根目录设置 JAVA_HOME 后运行 sh tests/native/check.sh。该测试在 JVM 上替换 Android 原生端点，验证 JNI 参数转发和拒绝路径，不能验证具体系统的 JNI 注册。请在 Android 真机上用测试员 1.6.0 复测三个「原生路径」项目。

@@ -26,6 +26,9 @@ import java.security.MessageDigest;
 import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+import java.util.zip.ZipOutputStream;
 
 public class MainActivity extends Activity {
     private static final int FILE = 10, TREE = 11, SAVE = 12;
@@ -118,6 +121,9 @@ public class MainActivity extends Activity {
             button("WebView · 重启后验证 " + slot, v -> run("验证", () -> probeWeb(slot, false)));
         }
         button("WebView · 清除隔离标记", v -> run("清除", () -> probeWeb("clear", false)));
+        test("原生路径 · 私有目录 ZIP 互读", () -> zipProbe(getFilesDir()));
+        test("原生路径 · 外部目录 ZIP 互读", () -> zipProbe(getExternalFilesDir(null)));
+        test("原生路径 · 目录变更监听", this::watchProbe);
         if (active != null && !waiting) {
             log(警告, "界面重建，测试中断");
             finishLog();
@@ -533,6 +539,60 @@ public class MainActivity extends Activity {
     }
 
     private void probe(File dir) throws Exception { probe(dir, false); }
+    private void zipProbe(File root) throws IOException {
+        if (root == null) throw new IOException("目录不可用");
+        File archive = File.createTempFile("黑盒测试", ".zip", root);
+        byte[] bytes = UUID.randomUUID().toString().getBytes("UTF-8");
+        String entryName = "子目录/互读.txt";
+        try {
+            try (ZipOutputStream out = new ZipOutputStream(new FileOutputStream(archive))) {
+                out.putNextEntry(new ZipEntry(entryName));
+                out.write(bytes);
+                out.closeEntry();
+            }
+            try (ZipFile zip = new ZipFile(archive)) {
+                ZipEntry entry = zip.getEntry(entryName);
+                if (entry == null) throw new IOException("ZIP 条目不存在");
+                try (DataInputStream in = new DataInputStream(zip.getInputStream(entry))) {
+                    byte[] read = new byte[bytes.length];
+                    in.readFully(read);
+                    if (!Arrays.equals(bytes, read) || in.read() != -1) throw new IOException("ZIP 内容不一致");
+                }
+            }
+            log("ZipFile 回读一致 · " + root);
+        } finally {
+            if (!archive.delete()) log(警告, "未清理测试压缩包");
+        }
+    }
+
+    private void watchProbe() throws Exception {
+        File root = getFilesDir();
+        File target = new File(root, "监听-" + UUID.randomUUID());
+        CountDownLatch created = new CountDownLatch(1);
+        CountDownLatch deleted = new CountDownLatch(1);
+        FileObserver observer = new FileObserver(root.getAbsolutePath(), FileObserver.CREATE | FileObserver.DELETE) {
+            @Override public void onEvent(int event, String name) {
+                if (!target.getName().equals(name)) return;
+                if ((event & CREATE) != 0) created.countDown();
+                if ((event & DELETE) != 0) deleted.countDown();
+            }
+        };
+        boolean owned = false;
+        try {
+            observer.startWatching();
+            owned = target.createNewFile();
+            if (!owned) throw new IOException("无法创建监听测试文件");
+            if (!created.await(3, TimeUnit.SECONDS)) throw new IOException("未收到 CREATE 事件");
+            if (!target.delete()) throw new IOException("无法删除监听测试文件");
+            owned = false;
+            if (!deleted.await(3, TimeUnit.SECONDS)) throw new IOException("未收到 DELETE 事件");
+            log("收到同名文件的 CREATE 和 DELETE 事件");
+        } finally {
+            observer.stopWatching();
+            if (owned && !target.delete()) log(警告, "未清理监听测试文件");
+        }
+    }
+
 
     private byte[] png() throws IOException {
         Bitmap image = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888);
