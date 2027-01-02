@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>BlackBox · 版本下载</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f9;color:#181e2c;font:15px/1.55 system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+header{border-bottom:1px solid #e1e5ed;background:white}nav,main{width:min(820px,92%);margin:auto}
+nav,.row,.line,.action,form,.brand,a,button{display:flex;align-items:center;gap:10px}nav,.line{justify-content:space-between}nav{height:68px}
+.brand{font-size:20px;font-weight:750;letter-spacing:-.7px}svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;flex:none}
+a{color:#47536b;text-decoration:none;font-size:14px}a:hover{color:#384fd2}
+main{padding:40px 0}section{border-radius:20px;overflow:hidden;background:#111b35;color:white;padding:32px 36px;position:relative;isolation:isolate}
+.art{position:absolute;right:-24px;top:-24px;width:270px;height:230px;z-index:-1;stroke-width:1;opacity:.9}
+h1{font-size:32px;margin:0 0 5px;letter-spacing:.02em}p{margin:0;color:#bac5e0}form{margin-top:24px;max-width:500px}
+input,button{font:inherit;border:none;border-radius:10px;padding:13px 18px}input{font:600 18px/1.4 monospace;min-width:0;flex:1;color:#18223b;letter-spacing:1px}
+button{background:#4863ed;color:white;cursor:pointer;justify-content:center;font-weight:600;white-space:nowrap}button:hover{background:#344cc8}button:disabled{opacity:.65;cursor:wait}
+:focus-visible{outline:3px solid #829cff;outline-offset:3px}
+.line{margin:29px 2px 13px}h2{font-size:19px;margin:0}.card{background:white;border:1px solid #dfe4ee;border-radius:16px;box-shadow:0 5px 15px #19244a04}
+.row{padding:19px 22px;gap:16px}.row+.row{border-top:1px solid #edf0f5}.icon{display:grid;place-items:center;border-radius:12px;width:46px;height:46px;background:#edf1ff;color:#4358c8;flex:none}.icon svg{width:24px;height:24px}
+.info{flex:1;min-width:0;overflow-wrap:anywhere}strong{font-size:16px}small,.note{color:#69758b;display:block;font-size:13px;margin-top:3px}
+.row button{color:#364dc9;background:#edf1ff;font-size:14px;padding:10px 15px}.row button:hover{background:#dce4ff}
+.note{margin:16px 2px;display:flex;gap:7px;align-items:center}.message{padding:26px;color:#546178}.error{color:#ab3728}.ok{color:#087453}
+footer{padding-top:10px;display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}footer a{font-size:13px}
+@media(max-width:620px){main{padding:22px 0}section{padding:24px 18px}.art{opacity:.28;width:180px;height:170px}h1{font-size:26px}p{font-size:13px}form button{padding:13px}input{padding:12px}.row{padding:16px 13px;gap:10px}.icon{width:34px;height:38px}.row button{padding:10px;gap:4px}.row button svg{width:16px}strong{font-size:14px}small{font-size:12px}.line{margin-top:21px}nav{height:58px}.brand{font-size:18px}}
+</style>
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg"><symbol id="box" viewBox="0 0 24 24"><path d="M12 2 22 7.5v10L12 23 2 17.5v-10zM2 7.5 12 13l10-5.5M12 13v10M7 5l10 5.3"/></symbol><symbol id="down" viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M4 16v5h16v-5"/></symbol></svg>
+<header><nav><div class="brand"><svg style="width:29px;height:29px;color:#4159d9"><use href="#box"/></svg>BlackBox</div><a href="https://github.com/kilagrue/rebuild-blackbox" target="_blank" rel="noopener">GitHub 仓库 ↗</a></nav></header>
+<main>
+<section>
+<svg class="art" viewBox="0 0 270 230" aria-hidden="true">
+<defs><pattern id="dots" width="15" height="15" patternUnits="userSpaceOnUse"><circle cx="5" cy="5" r="1" fill="#7282bd" stroke="none"/></pattern><g id="tile" stroke="#92a8ff"><path fill="#243994" d="M70 88v23l75 41v-23z"/><path fill="#344fce" d="M145 129v23l75-41V88z"/><path fill="#607aff" d="M70 88l75-41 75 41-75 41z"/></g></defs>
+<rect width="270" height="230" fill="url(#dots)" stroke="none"/><use href="#tile" y="65"/><use href="#tile" y="28"/><use href="#tile" y="-9"/><path stroke="white" d="M117 79l28-15 28 15-28 15zM145 64v30"/>
+</svg>
+<h1>版本下载</h1><p>输入黑盒版本号，查看该版本随附的安装包。</p>
+<form><input aria-label="黑盒版本号" placeholder="例如 2.5.2" value="2.5.2" autocomplete="off" maxlength="35" spellcheck="false" required><button type="submit"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>查询</button></form>
+</section>
+<div class="line"><h2>安装包</h2><a id="branch" target="_blank" rel="noopener"></a></div>
+<div class="card" id="list" aria-live="polite"></div>
+<div class="note"><svg viewBox="0 0 24 24"><path d="M12 2 3 6v6q0 6 9 10 9-4 9-10V6zM8 12l3 3 5-6"/></svg>保存前自动核对仓库提供的 SHA-256 校验值。</div>
+<footer><a id="sum" target="_blank" rel="noopener"></a><a id="readme" target="_blank" rel="noopener"></a></footer>
+</main>
+<script>
+'use strict';
+const repo='kilagrue/rebuild-blackbox', $=s=>document.querySelector(s), input=$('input'), list=$('#list');
+const labels=new Map([
+ ['BlackBox64-debug.apk','黑盒 64 位 · Debug'],
+ ['BlackBox64-comparison.apk','黑盒 64 位 · 对照版'],
+ ['BlackBox32-debug.apk','黑盒 32 位 · Debug'],
+ ['BlackBoxTester-debug.apk','工具☆黑盒测试员']
+]);
+let current;
+function link(id,url,title=''){
+ const a=$(id); a.textContent=title;
+ if(url)a.href=url;else a.removeAttribute('href');
+}
+async function get(url,signal){
+ const r=await fetch(url,{signal,cache:'no-store',credentials:'omit'});
+ if(!r.ok)throw Error(r.status===404?'未找到该版本或文件，请检查版本号。':'GitHub 请求失败（HTTP '+r.status+'），请稍后重试。');
+ return r;
+}
+function failure(e){
+ return e.name==='AbortError'?'请求超时，请重试。':e instanceof TypeError?'无法连接 GitHub，请检查网络后重试。':e.message;
+}
+async function download(button,status,base,name,hash,version){
+ const stop=new AbortController(), timer=setTimeout(()=>stop.abort(),120000);
+ button.disabled=true;status.className='';status.textContent='正在下载…';
+ try{
+  if(!window.crypto?.subtle)throw Error('请在 HTTPS 页面或桌面浏览器中打开。');
+  const bytes=await (await get(base+encodeURIComponent(name),stop.signal)).arrayBuffer();
+  status.textContent='正在校验…';
+  const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
+  const actual=Array.from(digest,x=>x.toString(16).padStart(2,'0')).join('');
+  if(actual!==hash)throw Error('校验失败，已停止保存。请重新查询。');
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.android.package-archive'}));
+  a.download=name.slice(0,-4)+'-release-'+version+'.apk';
+  document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+  status.className='ok';status.textContent='校验通过 · 已请求浏览器保存';
+ }catch(e){status.className='error';status.textContent=failure(e)}
+ finally{clearTimeout(timer);button.disabled=false}
+}
+function row(base,version,[name,hash]){
+ const el=document.createElement('div');el.className='row';
+ el.innerHTML='<span class="icon"><svg><use href="#box"/></svg></span><div class="info"><strong></strong><small></small><small role="status"></small></div><button><svg><use href="#down"/></svg>下载</button>';
+ el.querySelector('strong').textContent=labels.get(name)||name;
+ el.querySelector('small').textContent=name;
+ const b=el.querySelector('button'); b.setAttribute('aria-label','下载 '+name);
+ b.onclick=()=>download(b,el.querySelector('[role=status]'),base,name,hash,version);
+ return el;
+}
+async function query(){
+ current?.abort();
+ const control=current=new AbortController(),timer=setTimeout(()=>control.abort(),18000);
+ const v=input.value.trim().replace(/^v/i,'');
+ $('h2').textContent='安装包';link('#branch');link('#sum');link('#readme');
+ list.innerHTML='<div class="message">正在读取 GitHub 文件清单…</div>';
+ try{
+  if(!/^\d{1,9}\.\d{1,9}\.\d{1,9}$/.test(v))throw Error('请输入三段版本号，例如 2.5.2 或 v2.5.2。');
+  input.value=v;
+  const ref='release/'+v, base='https://raw.githubusercontent.com/'+repo+'/refs/heads/'+ref+'/dist/';
+  const tree='https://github.com/'+repo+'/tree/'+ref+'/dist';
+  link('#branch',tree,'查看仓库目录 ↗');
+  const text=await (await get(base+'SHA256SUMS',control.signal)).text();
+  if(control!==current)return;
+  const files=new Map();
+  for(const line of text.split(/\r?\n/)){
+   const m=line.match(/^([a-f0-9]{64})\s+\*?([a-z0-9][a-z0-9._-]*\.apk)$/i);
+   if(m)files.set(m[2],m[1].toLowerCase());
+  }
+  if(!files.size)throw Error('该版本的校验清单中没有可下载的 APK。');
+  const order=[...labels.keys(),...files.keys()];
+  const entries=[...files].sort((a,b)=>order.indexOf(a[0])-order.indexOf(b[0]));
+  list.replaceChildren(...entries.map(file=>row(base,v,file)));
+  $('h2').textContent='v'+v+' · '+files.size+' 个安装包';
+  link('#sum',base+'SHA256SUMS','查看 SHA-256 清单 ↗');
+  link('#readme',tree+'#readme','查看版本说明 ↗');
+  if(location.protocol==='https:')history.replaceState(null,'','?v='+v);
+ }catch(e){if(control===current){list.firstChild.classList.add('error');list.firstChild.textContent=failure(e)}}
+ finally{clearTimeout(timer)}
+}
+$('form').onsubmit=e=>{e.preventDefault();query()};
+input.value=new URLSearchParams(location.search).get('v')||input.value;
+query();
+</script>
+</html>
