@@ -16,7 +16,7 @@ public final class VirtualPaths {
     }
 
     public enum Mode {
-        OFF, ALL, WEB_DIR, FD_FILES, NATIVE_FILES, FILES, INFO, CONTEXT, CACHE, WEB_CANONICAL, CANONICAL;
+        OFF, ALL, WEB_DIR, FD_FILES, LIBC_FILES, NATIVE_FILES, FILES, INFO, CONTEXT, CACHE, WEB_CANONICAL, CANONICAL;
 
         public static Mode parse(String value) {
             for (Mode mode : values()) if (mode.name().equals(value)) return mode;

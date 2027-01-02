@@ -57,6 +57,7 @@ public class NativeCore {
     }
 
     public static native void enableIO();
+    public static native int mapLibcFiles(String[] roots);
 
 
     public static native void hideXposed();

@@ -152,6 +152,13 @@ public class IOCore {
         // Publish a complete mapping before any of them resolve directory handles.
         paths = view;
         NativeCore.enableIO();
+        if (view.mode == VirtualPaths.Mode.LIBC_FILES) {
+            String ext = view.external + "/Android/data/" + packageName + "/files";
+            String ce = view.data + "/files";
+            int count = NativeCore.mapLibcFiles(new String[]{ce, view.backing(ce),
+                    "/data/data/" + packageName + "/files", view.backing(ce), ext, view.backing(ext)});
+            LaunchLog.record("libc files: registered=" + count);
+        }
     }
 
     private void hideRoot(Map<String, String> rule) {

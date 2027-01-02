@@ -1,6 +1,6 @@
-# BlackBox 2.5.2 测试安装包
+# BlackBox 2.5.3 测试安装包
 
-这两个 Debug 包包含 release/2.5.2 分支的启动兼容性修改。请根据分身应用的架构选择版本，手机也必须支持该架构。
+这两个 Debug 包包含 release/2.5.3 分支的启动兼容性修改。请根据分身应用的架构选择版本，手机也必须支持该架构。
 
 | 文件 | 应用架构 | 宿主包名 |
 | --- | --- | --- |
@@ -24,7 +24,7 @@
 
 ## 2.2.0 测试重点
 
-版本代码为 42。请在 Android 13 上测试冷启动、加载原生库、图片文件名和分身用户间的数据隔离，并在 Android 10 上回归测试。
+版本代码为 43。请在 Android 13 上测试冷启动、加载原生库、图片文件名和分身用户间的数据隔离，并在 Android 10 上回归测试。
 
 - 从 2.2.3 起，Pictures 与其他目录一样映射至虚拟磁盘。
 - 外部存储在进程初始化时不可用，分身会使用宿主内部的 blackbox/external 目录。恢复挂载后重启进程可能切回外部目录，两处文件不会自动同步。
@@ -71,7 +71,7 @@ java -cp build/path-tests PathMappingTest
 
 ## 附属测试工具
 
-[工具☆黑盒测试员 2.1.0](BlackBoxTester-debug.apk) · [工程及对照测试方法](../top.rebuild.blackbox-tester/README.md)
+[工具☆黑盒测试员 2.1.1](BlackBoxTester-debug.apk) · [工程及对照测试方法](../top.rebuild.blackbox-tester/README.md)
 
 ## 2.3.0 虚拟磁盘选择器
 
@@ -227,3 +227,11 @@ Linux 上运行 JAVA_HOME 指向 JDK 11 的 sh tests/native/check.sh，使用 An
 设置 → 其他，指定可信包名并选择「目录描述符代理」，强行停止黑盒后重新打开。测试员包名为 top.rebuild.blackbox_tester。启动日志应显示 FD_FILES。清空包名恢复自动设置，选择「原生文件目录」可回到 2.5.1 的实际路径方案。
 
 对已适配的 Application 和 Activity，使用进程内 /proc/self/fd/N 别名访问内部和主存储外部 files。每个分身进程最多保留三个目录描述符。别名校验失败时返回虚拟路径。此模式取代该包的 WebView 目录特例。不要保存这些别名或跨进程传递。系统可能限制 procfs，使用 O_NOFOLLOW 打开别名本身也可能失败。原生 readlink 等接口仍可能反查实际位置。本模式不接管硬编码路径，不能用作安全隔离边界。
+
+## 2.5.3 硬编码 files 路径（实验）
+
+在设置 → 其他中指定私有目录兼容包名 `top.rebuild.blackbox_tester`，兼容范围选择「libc 绝对路径」，强行停止黑盒后重启。其他应用仍按原配置运行。此模式与目录描述符、WebView 模式互斥。
+
+- 测试员 2.1.1 第 41、42 项直接使用 Android 系统用户 0 的固定路径。对比第 31～34 项，在两个盒内用户间切换并复测第 38、39 项。启动日志中的 `libc files: registered` 为注册成功的入口数，0 表示未生效。入口别名可能共用地址。
+- 仅映射当前包的 /data/user/系统用户/包名/files、/data/data/包名/files 和 /storage/emulated/系统用户/Android/data/包名/files。覆盖 libc open、openat 及可用的 64 位和加固入口。保留相对路径，拒绝匹配范围内含 .. 分量的路径。未覆盖直接系统调用、独立的 stat、mkdir、rename 等入口。此模式无法提供安全隔离保证。
+- ARM 库取自 [ShadowHook 1.0.10](https://repo.maven.apache.org/maven2/com/bytedance/android/shadowhook/1.0.10/shadowhook-1.0.10.aar) 的 jni 目录，AAR SHA-256 为 e0a6a070f26c5209febd845ebf2fd97de3796063dab1f318db21ab728b1971a8。[MIT 许可](../Bcore/src/main/assets/licenses/ShadowHook.txt) 随包提供。

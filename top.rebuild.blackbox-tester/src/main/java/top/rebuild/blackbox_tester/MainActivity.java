@@ -138,6 +138,8 @@ public class MainActivity extends Activity {
         test("files · 用户标记 A", () -> fileMarkers("A", false));
         test("files · 用户标记 B", () -> fileMarkers("B", false));
         test("files · 清除用户标记", () -> fileMarkers("", true));
+        test("C · 硬编码私有 files", () -> nativeProbe(new File("/data/user/0/top.rebuild.blackbox_tester/files"), false));
+        test("C · 硬编码外部 files", () -> nativeProbe(new File("/storage/emulated/0/Android/data/top.rebuild.blackbox_tester/files"), false));
         if (active != null && !waiting) {
             log(警告, "界面重建，测试中断");
             finishLog();

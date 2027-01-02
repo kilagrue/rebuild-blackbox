@@ -132,7 +132,9 @@ void enableIO(JNIEnv *env, jclass clazz) {
     nativeHook(env);
 }
 
+jint mapLibcFiles(JNIEnv *, jclass, jobjectArray);
 static JNINativeMethod gMethods[] = {
+        {"mapLibcFiles", "([Ljava/lang/String;)I", (void *) mapLibcFiles},
         {"hideXposed", "()V",                                     (void *) hideXposed},
         {"enableIO",   "()V",                                     (void *) enableIO},
         {"init",       "(I)V",                                    (void *) init},
