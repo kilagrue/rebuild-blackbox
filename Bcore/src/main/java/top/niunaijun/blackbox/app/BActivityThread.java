@@ -74,6 +74,7 @@ import top.niunaijun.blackbox.fake.delegate.AppInstrumentation;
 import top.niunaijun.blackbox.fake.delegate.ContentProviderDelegate;
 import top.niunaijun.blackbox.fake.frameworks.BXposedManager;
 import top.niunaijun.blackbox.fake.hook.HookManager;
+import top.niunaijun.blackbox.fake.service.libcore.OsStub;
 import top.niunaijun.blackbox.fake.service.HCallbackProxy;
 import top.niunaijun.blackbox.utils.Reflector;
 import top.niunaijun.blackbox.utils.Slog;
@@ -355,6 +356,7 @@ public class BActivityThread extends IBActivityThread.Stub {
         Log.d(TAG, "Bind: initialize native runtime");
         NativeCore.init(Build.VERSION.SDK_INT);
         IOCore.get().enableRedirect(packageContext);
+        HookManager.get().checkEnv(OsStub.class);
         VirtualPaths paths = IOCore.get().paths();
         IOCore.get().presentDataDirs(applicationInfo);
         if (paths != null) {

@@ -148,8 +148,10 @@ public class IOCore {
         for (String s : blackRule) {
             get().addBlackRedirect(s);
         }
-        NativeCore.enableIO();
+        // Native callbacks can start as soon as the first method is registered.
+        // Publish a complete mapping before any of them resolve directory handles.
         paths = view;
+        NativeCore.enableIO();
     }
 
     private void hideRoot(Map<String, String> rule) {

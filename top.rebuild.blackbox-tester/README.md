@@ -1,6 +1,6 @@
 # 工具☆黑盒测试员
 
-独立 Android 应用，版本 1.6.2。工程名为 top.rebuild.blackbox-tester，安装包名为 top.rebuild.blackbox_tester。无原生库，不申请网络或广泛存储权限。
+独立 Android 应用，版本 2.0.0。工程名为 top.rebuild.blackbox-tester，安装包名为 top.rebuild.blackbox_tester。包含 arm64-v8a 和 armeabi-v7a 原生测试库，不申请网络或广泛存储权限。
 
 [下载 Debug APK](../dist/BlackBoxTester-debug.apk)
 
@@ -16,7 +16,7 @@
 
 ## 构建
 
-使用 JDK 11、Android SDK 30、Build Tools 29.0.3，设置 ANDROID_HOME。在仓库根目录运行
+使用 JDK 11、Android SDK 30、Build Tools 29.0.3、NDK r21e 和 CMake 3.10.2，设置 ANDROID_HOME。在仓库根目录运行
 
 ```sh
 ./gradlew -p top.rebuild.blackbox-tester assembleDebug
@@ -51,3 +51,11 @@ WebView 离线测试先在前台查询剪贴板描述（不读取正文、不记
 分别在内部 files 和外部应用 files 下创建中文名临时 ZIP，由 ZipOutputStream 写入，再用 ZipFile 验证条目与完整字节。目录监听测试在内部 files 的独立临时目录下创建并删除唯一命名的临时文件，各等待最多 3 秒确认匹配的 CREATE、DELETE 事件。建议在盒外和两个分身用户下分别运行。
 
 1.6.2 在第 30 项输出进程编号及系统允许读取的监听编号。常规路径失败时，先解除监听，再通过当前进程已打开的同一个临时目录做对照，避免两个观察者竞争。对照通过不会改变原路径失败的红灯。系统可能限制描述符路径访问或不提供监听编号。
+
+## C 原生文件测试（2.0.0）
+
+第 31、32 项针对内部 files，第 33、34 项针对外部应用 files。每组先测试 libc open 直接访问绝对目录，再测试 Android 打开目录后的 openat。后者使用借用的描述符，不改变进程工作目录。请在同一台 ARM 设备的盒外和盒内分别测试。
+
+Java 创建独立目录和随机标记。C 核对标记后创建带中文和特殊字符的子目录及文件，执行写入、同步、属性检查、遍历、移动、回读、超长路径拒绝以及删除。Java 校验输出并清理本次临时文件。超长路径预计返回 ENAMETOOLONG。若只有绝对路径失败，请保留首个失败操作及 errno。原生库按需加载，不影响前 30 项。
+
+在仓库根目录用 Linux、JDK 11 和 C 编译器运行 sh tests/native/probe.sh（需设置 JAVA_HOME），可验证同一份 C 源码的正反例和重复借用目录描述符。该测试不包含 Android 系统的权限和路径代理。

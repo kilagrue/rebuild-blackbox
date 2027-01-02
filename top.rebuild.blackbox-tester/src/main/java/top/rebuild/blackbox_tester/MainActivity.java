@@ -125,6 +125,10 @@ public class MainActivity extends Activity {
         test("原生路径 · 私有目录 ZIP 互读", () -> zipProbe(getFilesDir()));
         test("原生路径 · 外部目录 ZIP 互读", () -> zipProbe(getExternalFilesDir(null)));
         test("原生路径 · 目录变更监听", this::watchProbe);
+        test("C · 私有目录 · 绝对路径", () -> nativeProbe(getFilesDir(), false));
+        test("C · 私有目录 · 目录描述符", () -> nativeProbe(getFilesDir(), true));
+        test("C · 外部目录 · 绝对路径", () -> nativeProbe(getExternalFilesDir(null), false));
+        test("C · 外部目录 · 目录描述符", () -> nativeProbe(getExternalFilesDir(null), true));
         if (active != null && !waiting) {
             log(警告, "界面重建，测试中断");
             finishLog();
@@ -540,6 +544,37 @@ public class MainActivity extends Activity {
     }
 
     private void probe(File dir) throws Exception { probe(dir, false); }
+    private void nativeProbe(File root, boolean descriptor) throws IOException {
+        if (root == null) throw new IOException("目录不可用");
+        String marker = UUID.randomUUID().toString();
+        File base = new File(root, "路径 测试-" + marker);
+        File input = new File(base, "java");
+        File output = new File(base, "回读.txt");
+        byte[] bytes = marker.getBytes("UTF-8");
+        log(root + " · " + (descriptor ? "ParcelFileDescriptor → openat" : "libc open → openat"));
+        if (!base.mkdir()) throw new IOException("创建测试目录失败");
+        try {
+            try (FileOutputStream out = new FileOutputStream(input)) { out.write(bytes); }
+            if (descriptor) {
+                try (ParcelFileDescriptor fd = ParcelFileDescriptor.open(base, ParcelFileDescriptor.MODE_READ_ONLY)) {
+                    NativeProbe.run(base.getAbsolutePath(), fd.getFd(), marker);
+                }
+            } else {
+                NativeProbe.run(base.getAbsolutePath(), -1, marker);
+            }
+            try (DataInputStream in = new DataInputStream(new FileInputStream(output))) {
+                byte[] read = new byte[bytes.length];
+                in.readFully(read);
+                if (in.read() != -1 || !Arrays.equals(read, bytes)) throw new IOException("Java 回读不一致");
+            }
+            log("Java 和 C 双向回读一致，目录遍历、移动、属性及超长路径检查通过");
+        } finally {
+            if (input.exists() && !input.delete()) log(警告, "未清理输入文件");
+            if (output.exists() && !output.delete()) log(警告, "未清理输出文件");
+            if (!base.delete()) log(警告, "未清理测试目录");
+        }
+    }
+
     private void zipProbe(File root) throws IOException {
         if (root == null) throw new IOException("目录不可用");
         File archive = File.createTempFile("黑盒测试", ".zip", root);

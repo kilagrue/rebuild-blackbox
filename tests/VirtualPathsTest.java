@@ -95,6 +95,11 @@ public class VirtualPathsTest {
         rejected(v, de.replace("user_de/3", "user_de/4"));
         rejected(v, ce + ".other/files");
         check("/data/media/100/x", v.backing("/data/media/100/x"));
+        check(ce + "/files/", v.backing(v.data + "/files/."));
+        check(ce + "/files/", v.backing(v.data + "/files//"));
+        check("child/.", v.backing("child/."));
+        try { v.backing(v.data + "/file" + (char) 0 + "suffix"); throw new AssertionError(); }
+        catch (IllegalArgumentException expected) {}
         check("relative/../name", v.logical("relative/../name"));
         VirtualPaths zero = new VirtualPaths(0, "guest", "/data/user/0/host/blackbox/external/storage/emulated/2",
                 "/data/user/0/host/blackbox/data/user/2/guest",

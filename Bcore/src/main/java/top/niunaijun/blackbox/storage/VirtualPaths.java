@@ -164,5 +164,14 @@ public final class VirtualPaths {
 
     public String logical(String path) { return convert(path, true); }
 
-    public String backing(String path) { return convert(path, false); }
+    public String backing(String path) {
+        if (path == null) return null;
+        if (path.indexOf('\0') >= 0) throw new IllegalArgumentException("NUL in filesystem path");
+        String target = convert(path, false);
+        // POSIX requires a directory for trailing slash and terminal dot.
+        // Do not normalize file/. into a successful open of a regular file.
+        if (!path.equals(target) && (path.endsWith("/") || path.endsWith("/."))
+                && !target.endsWith("/")) return target + "/";
+        return target;
+    }
 }

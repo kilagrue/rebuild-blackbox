@@ -1,6 +1,6 @@
-# BlackBox 2.4.21 测试安装包
+# BlackBox 2.5.0 测试安装包
 
-这两个 Debug 包包含 release/2.4.21 分支的启动兼容性修改。请根据分身应用的架构选择版本，手机也必须支持该架构。
+这两个 Debug 包包含 release/2.5.0 分支的启动兼容性修改。请根据分身应用的架构选择版本，手机也必须支持该架构。
 
 | 文件 | 应用架构 | 宿主包名 |
 | --- | --- | --- |
@@ -24,7 +24,7 @@
 
 ## 2.2.0 测试重点
 
-版本代码为 39。请在 Android 13 上测试冷启动、加载原生库、图片文件名和分身用户间的数据隔离，并在 Android 10 上回归测试。
+版本代码为 40。请在 Android 13 上测试冷启动、加载原生库、图片文件名和分身用户间的数据隔离，并在 Android 10 上回归测试。
 
 - 从 2.2.3 起，Pictures 与其他目录一样映射至虚拟磁盘。
 - 外部存储在进程初始化时不可用，分身会使用宿主内部的 blackbox/external 目录。恢复挂载后重启进程可能切回外部目录，两处文件不会自动同步。
@@ -71,7 +71,7 @@ java -cp build/path-tests PathMappingTest
 
 ## 附属测试工具
 
-[工具☆黑盒测试员 1.6.2](BlackBoxTester-debug.apk) · [工程及对照测试方法](../top.rebuild.blackbox-tester/README.md)
+[工具☆黑盒测试员 2.0.0](BlackBoxTester-debug.apk) · [工程及对照测试方法](../top.rebuild.blackbox-tester/README.md)
 
 ## 2.3.0 虚拟磁盘选择器
 
@@ -209,3 +209,9 @@ FileObserver 注册返回负数时，仅用已映射的路径、原事件掩码�
 启动日志中的 registered 表示 JNI 注册成功，class-unavailable、method-unavailable 和 registration-failed 分别表示找不到类、方法不可用和注册失败。实际监听仍需检查 wd 和 errno。用测试员 1.6.2 复测第 30 项，原路径测试失败时的描述符对照不能替代原路径通过。
 
 Linux 上运行 JAVA_HOME 指向 JDK 11 的 sh tests/native/check.sh，使用 Android 13 同签名测试类验证 JNI 注册及内核事件，不覆盖厂商 ROM 的方法可用性。
+
+## 2.5.0 原生路径对照
+
+在启用 JNI 文件入口前发布用户路径表，分身绑定期间复查 libcore Os 代理。保留结尾斜杠和末尾点号对目录的要求，拒绝含 NUL 的路径。沿用 2.4.21 的目录监听和 WebView 兼容策略。
+
+测试员 2.0.0 首次引入 NDK 库，支持两种 ARM 架构。升级后请确认盒内也已更新测试员 APK。用第 31 至 34 项分别验证直接 libc 绝对路径与经 Android 打开的目录描述符，后者通过不代表第三方库的直接 open 已被重定向。本版没有全局接管 libc。测试步骤见测试员 README。
