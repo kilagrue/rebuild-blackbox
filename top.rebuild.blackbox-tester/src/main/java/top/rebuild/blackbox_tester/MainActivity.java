@@ -46,10 +46,37 @@ public class MainActivity extends Activity {
     private boolean waiting;
     private Uri lastTree;
     private volatile List<Uri> lastFiles = Collections.emptyList();
+    private static final long START = android.os.SystemClock.elapsedRealtime();
+    private static final java.util.concurrent.atomic.AtomicInteger TICKS = new java.util.concurrent.atomic.AtomicInteger();
+    private static final java.util.ArrayDeque<String> EVENTS = new java.util.ArrayDeque<>();
+    private final String page = UUID.randomUUID().toString().substring(0, 6);
+    private volatile String marker;
+    private static long paused;
+    private static int pausedTicks;
+    private static volatile String gap = "尚未切换";
+    private static java.util.Timer timer;
+    private void event(String name) {
+        synchronized (EVENTS) {
+            if (EVENTS.size() >= 20) EVENTS.removeFirst();
+            EVENTS.add(page + " " + name + " +" + (android.os.SystemClock.elapsedRealtime()-START) + "ms");
+        }
+    }
+    @Override protected void onResume() {
+        super.onResume();
+        if (paused != 0) gap = "离开 " + (android.os.SystemClock.elapsedRealtime()-paused) + "ms · 后台计时 " + (TICKS.get()-pausedTicks) + " 次";
+        event("resume");
+    }
+    @Override protected void onPause() {
+        paused = android.os.SystemClock.elapsedRealtime(); pausedTicks = TICKS.get();
+        event("pause"); super.onPause();
+    }
+    @Override protected void onStop() { event("stop"); super.onStop(); }
     private interface Test { void run() throws Exception; }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        marker = state == null ? null : state.getString("pageMarker");
+        event(state == null ? "create" : "restore");
         setContentView(R.layout.main);
         actions = findViewById(R.id.actions);
         output = findViewById(R.id.output);
@@ -140,6 +167,23 @@ public class MainActivity extends Activity {
         test("files · 清除用户标记", () -> fileMarkers("", true));
         test("C · 硬编码私有 files", () -> nativeProbe(new File("/data/user/0/top.rebuild.blackbox_tester/files"), false));
         test("C · 硬编码外部 files", () -> nativeProbe(new File("/storage/emulated/0/Android/data/top.rebuild.blackbox_tester/files"), false));
+        test("多任务 · 标记当前页面", () -> {
+            marker = SESSION.substring(0, 8) + "/" + page + "/" + getTaskId();
+            if (timer == null) {
+                timer = new java.util.Timer(true);
+                timer.schedule(new java.util.TimerTask() { public void run() { TICKS.incrementAndGet(); } }, 1000, 1000);
+            }
+            log("进程 / 页面 / 任务 " + marker + " · PID=" + android.os.Process.myPid());
+        });
+        test("多任务 · 验证切换", () -> {
+            String now = SESSION.substring(0, 8) + "/" + page + "/" + getTaskId();
+            log("当前 " + now + " · PID=" + android.os.Process.myPid() + " · 测试员存活 " + (android.os.SystemClock.elapsedRealtime()-START) + "ms");
+            log(gap);
+            synchronized (EVENTS) { for (String e : EVENTS) log(e); }
+            if (marker == null) log(警告, "没有页面标记，可能为新启动");
+            else if (!marker.equals(now)) log(警告, "页面或进程发生重建，原标记 " + marker);
+            else log("页面标记一致");
+        });
         if (active != null && !waiting) {
             log(警告, "界面重建，测试中断");
             finishLog();
@@ -842,6 +886,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
+        state.putString("pageMarker", marker);
         state.putInt("activeId", activeId);
         state.putString("pending", pending.name());
         state.putBundle("results", new Bundle(results));
@@ -853,6 +898,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        event("destroy");
         releaseWeb();
         io.shutdownNow();
         super.onDestroy();

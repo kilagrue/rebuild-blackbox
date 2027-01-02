@@ -26,6 +26,15 @@ import top.niunaijun.blackboxa.view.setting.SettingActivity
 
 
 class MainActivity : LoadingActivity() {
+    override fun onResume() {
+        super.onResume()
+        top.niunaijun.blackbox.core.TaskBall.attach(this)
+    }
+
+    override fun onPause() {
+        top.niunaijun.blackbox.core.TaskBall.detach(this)
+        super.onPause()
+    }
 
     private val viewBinding: ActivityMainBinding by inflate()
 

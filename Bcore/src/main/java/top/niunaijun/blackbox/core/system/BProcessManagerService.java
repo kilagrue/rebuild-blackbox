@@ -71,7 +71,7 @@ public class BProcessManagerService implements ISystemService {
                     if (app.initLock != null) {
                         app.initLock.block();
                     }
-                    if (app.bActivityThread != null) {
+                    if (app.bActivityThread != null && app.bActivityThread.asBinder().isBinderAlive()) {
                         return app;
                     }
                 }
@@ -105,6 +105,7 @@ public class BProcessManagerService implements ISystemService {
                 app = null;
             } else {
                 app.pid = getPid(BlackBoxCore.getContext(), ProxyManifest.getProcessName(app.bpid));
+                top.niunaijun.blackbox.core.LaunchLog.record("Process ready user=" + userId + " pkg=" + packageName + " process=" + processName + " pid=" + app.pid);
             }
         }
         return app;
@@ -209,10 +210,11 @@ public class BProcessManagerService implements ISystemService {
     }
 
     public void onProcessDie(ProcessRecord record) {
+        top.niunaijun.blackbox.core.LaunchLog.record("Process died user=" + record.userId + " pkg=" + record.getPackageName() + " pid=" + record.pid);
         synchronized (mProcessLock) {
-            record.kill();
+            // A delayed death callback may refer to a process already replaced.
             Map<String, ProcessRecord> process = mProcessMap.get(record.buid);
-            if (process != null) {
+            if (process != null && process.get(record.processName) == record) {
                 process.remove(record.processName);
                 if (process.isEmpty()) {
                     mProcessMap.remove(record.buid);
@@ -220,7 +222,11 @@ public class BProcessManagerService implements ISystemService {
             }
             mPidsSelfLocked.remove(record);
 
+            for (ProcessRecord live : mPidsSelfLocked) {
+                if (live.bpid == record.bpid) return;
+            }
             removeProc(record);
+            if (process != null && !process.isEmpty()) return;
             BNotificationManagerService.get().deletePackageNotification(record.getPackageName(), record.userId);
         }
     }

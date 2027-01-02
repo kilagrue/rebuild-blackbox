@@ -1,6 +1,6 @@
-# BlackBox 2.5.3 测试安装包
+# BlackBox 2.6.0 测试安装包
 
-这两个 Debug 包包含 release/2.5.3 分支的启动兼容性修改。请根据分身应用的架构选择版本，手机也必须支持该架构。
+这两个 Debug 包包含 release/2.6.0 分支的启动兼容性修改。请根据分身应用的架构选择版本，手机也必须支持该架构。
 
 | 文件 | 应用架构 | 宿主包名 |
 | --- | --- | --- |
@@ -24,7 +24,7 @@
 
 ## 2.2.0 测试重点
 
-版本代码为 43。请在 Android 13 上测试冷启动、加载原生库、图片文件名和分身用户间的数据隔离，并在 Android 10 上回归测试。
+版本代码为 44。请在 Android 13 上测试冷启动、加载原生库、图片文件名和分身用户间的数据隔离，并在 Android 10 上回归测试。
 
 - 从 2.2.3 起，Pictures 与其他目录一样映射至虚拟磁盘。
 - 外部存储在进程初始化时不可用，分身会使用宿主内部的 blackbox/external 目录。恢复挂载后重启进程可能切回外部目录，两处文件不会自动同步。
@@ -71,7 +71,7 @@ java -cp build/path-tests PathMappingTest
 
 ## 附属测试工具
 
-[工具☆黑盒测试员 2.1.1](BlackBoxTester-debug.apk) · [工程及对照测试方法](../top.rebuild.blackbox-tester/README.md)
+[工具☆黑盒测试员 2.2.0](BlackBoxTester-debug.apk) · [工程及对照测试方法](../top.rebuild.blackbox-tester/README.md)
 
 ## 2.3.0 虚拟磁盘选择器
 
@@ -235,3 +235,10 @@ Linux 上运行 JAVA_HOME 指向 JDK 11 的 sh tests/native/check.sh，使用 An
 - 测试员 2.1.1 第 41、42 项直接使用 Android 系统用户 0 的固定路径。对比第 31～34 项，在两个盒内用户间切换并复测第 38、39 项。启动日志中的 `libc files: registered` 为注册成功的入口数，0 表示未生效。入口别名可能共用地址。
 - 仅映射当前包的 /data/user/系统用户/包名/files、/data/data/包名/files 和 /storage/emulated/系统用户/Android/data/包名/files。覆盖 libc open、openat 及可用的 64 位和加固入口。保留相对路径，拒绝匹配范围内含 .. 分量的路径。未覆盖直接系统调用、独立的 stat、mkdir、rename 等入口。此模式无法提供安全隔离保证。
 - ARM 库取自 [ShadowHook 1.0.10](https://repo.maven.apache.org/maven2/com/bytedance/android/shadowhook/1.0.10/shadowhook-1.0.10.aar) 的 jni 目录，AAR SHA-256 为 e0a6a070f26c5209febd845ebf2fd97de3796063dab1f318db21ab728b1971a8。[MIT 许可](../Bcore/src/main/assets/licenses/ShadowHook.txt) 随包提供。
+
+## 2.6.0 多任务与诊断
+
+- 黑盒主页与分身 Activity 内显示可拖动、松手贴边的悬浮球。菜单包含多任务、返回黑盒、本次隐藏。悬浮球随窗口暂停而移除，恢复时再显示，不申请系统悬浮窗权限。返回黑盒需要原主页任务仍存在。
+- 多任务按最近恢复顺序列出各用户的分身页面，显示虚拟用户、包名、页面、系统任务号和 PID。点击卡片只切换已有任务。列表不统计只有后台服务的进程。来自系统最近任务的不完整结果不会再直接清空内部记录。
+- 从应用图标启动时优先恢复可验证的同用户同包任务。新分身任务采用带用户和包名的独立启动标识，任务标题使用 [B用户号] 前缀。系统桌面仍可能合并同宿主卡片或限制预览。
+- 启动日志中可对照 Process ready / died、Task created / restore 和 Activity create / resume / pause / stop / destroy。后台进程仍可能被冻结或回收。Android 真机验证步骤见[测试员说明](../top.rebuild.blackbox-tester/README.md)。

@@ -15,6 +15,8 @@ import java.util.List;
  */
 public class TaskRecord {
     public int id;
+    long lastResume;
+    String owner;
     public int userId;
     public String taskAffinity;
     public Intent rootIntent;

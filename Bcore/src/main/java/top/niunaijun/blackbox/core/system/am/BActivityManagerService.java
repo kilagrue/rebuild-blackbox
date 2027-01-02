@@ -42,6 +42,22 @@ public class BActivityManagerService extends IBActivityManagerService.Stub imple
     public static final String TAG = "BActivityManagerService";
     private static final BActivityManagerService sService = new BActivityManagerService();
     private final Map<Integer, UserSpace> mUserSpace = new HashMap<>();
+    @Override public Bundle liveTasks() {
+        Bundle result = new Bundle();
+        java.util.ArrayList<Bundle> rows = new java.util.ArrayList<>();
+        java.util.ArrayList<UserSpace> spaces;
+        synchronized (mUserSpace) { spaces = new java.util.ArrayList<>(mUserSpace.values()); }
+        for (UserSpace space : spaces) {
+            synchronized (space.mStack) { space.mStack.snapshot(rows); }
+        }
+        result.putParcelableArrayList("tasks", rows);
+        return result;
+    }
+
+    @Override public boolean bringTask(int userId, String pkg, int taskId) {
+        UserSpace space = getOrCreateSpaceLocked(userId);
+        synchronized (space.mStack) { return space.mStack.restore(userId, pkg, taskId); }
+    }
     private final BPackageManagerService mPms = BPackageManagerService.get();
     private final BroadcastManager mBroadcastManager;
 

@@ -1,4 +1,5 @@
 package top.niunaijun.blackbox.core.system.am;
+import top.niunaijun.blackbox.core.LaunchLog;
 
 import android.app.ActivityManager;
 import android.content.ComponentName;
@@ -66,7 +67,7 @@ public class ActivityStack {
                 case LAUNCH_TIME_OUT:
                     ActivityRecord record = (ActivityRecord) msg.obj;
                     if (record != null) {
-                        mLaunchingActivities.remove(record);
+                        synchronized (mLaunchingActivities) { mLaunchingActivities.remove(record); }
                     }
                     break;
                 default:
@@ -111,6 +112,20 @@ public class ActivityStack {
         Log.d(TAG, "startActivityLocked : " + resolveInfo.activityInfo);
         ActivityInfo activityInfo = resolveInfo.activityInfo;
 
+        if (resultTo == null && Intent.ACTION_MAIN.equals(intent.getAction())
+                && (intent.hasCategory(Intent.CATEGORY_LAUNCHER) || intent.hasCategory(Intent.CATEGORY_INFO))
+                && (intent.getFlags() & (Intent.FLAG_ACTIVITY_CLEAR_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    | Intent.FLAG_ACTIVITY_MULTIPLE_TASK | Intent.FLAG_ACTIVITY_NEW_DOCUMENT)) == 0) {
+            if (restore(userId, activityInfo.packageName, -1)) return 0;
+            synchronized (mLaunchingActivities) {
+                for (ActivityRecord r : mLaunchingActivities) {
+                    if (userId == r.userId && r.component.equals(intent.getComponent())
+                            && Intent.ACTION_MAIN.equals(r.intent.getAction())) return 0;
+                }
+            }
+            // Never reuse another package's task just because it shares affinity.
+            return startActivityInNewTaskLocked(userId, intent, activityInfo, null, 0);
+        }
         ActivityRecord sourceRecord = findActivityRecordByToken(userId, resultTo);
         if (sourceRecord == null) {
             resultTo = null;
@@ -291,6 +306,7 @@ public class ActivityStack {
 
         shadow.addFlags(Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
         shadow.addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT);
+        shadow.setAction("blackbox.task." + userId + "." + activityInfo.packageName);
         shadow.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         shadow.addFlags(launchMode);
 
@@ -469,12 +485,15 @@ public class ActivityStack {
             if (taskRecord == null) {
                 taskRecord = new TaskRecord(taskId, record.userId, ComponentUtils.getTaskAffinity(record.info));
                 taskRecord.rootIntent = record.intent;
+                taskRecord.owner = record.info.packageName;
                 mTasks.put(taskId, taskRecord);
             }
             record.token = token;
             record.processRecord = processRecord;
             record.task = taskRecord;
             taskRecord.addTopActivity(record);
+            LaunchLog.record("Task created user=" + record.userId + " pkg=" + record.info.packageName
+                    + " task=" + taskId + " pid=" + processRecord.pid);
             Log.d(TAG, "onActivityCreated : " + record.component.toString());
         }
     }
@@ -489,6 +508,9 @@ public class ActivityStack {
             Log.d(TAG, "onActivityResumed : " + activityRecord.component.toString());
             activityRecord.task.removeActivity(activityRecord);
             activityRecord.task.addTopActivity(activityRecord);
+            activityRecord.task.lastResume = android.os.SystemClock.elapsedRealtime();
+            mTasks.remove(activityRecord.task.id);
+            mTasks.put(activityRecord.task.id, activityRecord.task);
         }
     }
 
@@ -545,17 +567,63 @@ public class ActivityStack {
         }
     }
 
+    // A partial recent-task query must never invalidate live Activity tokens.
     private void synchronizeTasks() {
-        List<ActivityManager.RecentTaskInfo> recentTasks = mAms.getRecentTasks(100, 0);
-        Map<Integer, TaskRecord> newTacks = new LinkedHashMap<>();
-        for (int i = recentTasks.size() - 1; i >= 0; i--) {
-            ActivityManager.RecentTaskInfo next = recentTasks.get(i);
-            TaskRecord taskRecord = mTasks.get(next.id);
-            if (taskRecord == null)
-                continue;
-            newTacks.put(next.id, taskRecord);
+        java.util.Iterator<TaskRecord> tasks = mTasks.values().iterator();
+        while (tasks.hasNext()) {
+            TaskRecord task = tasks.next();
+            java.util.Iterator<ActivityRecord> it = task.activities.iterator();
+            while (it.hasNext()) {
+                ProcessRecord p = it.next().processRecord;
+                if (p == null || p.bActivityThread == null || !p.bActivityThread.asBinder().isBinderAlive())
+                    it.remove();
+            }
+            if (task.activities.isEmpty()) tasks.remove();
         }
-        mTasks.clear();
-        mTasks.putAll(newTacks);
+    }
+
+    void snapshot(List<Bundle> rows) {
+        synchronizeTasks();
+        for (TaskRecord t : mTasks.values()) {
+            ActivityRecord top = t.getTopActivityRecord();
+            if (top == null) continue;
+            Bundle row = new Bundle();
+            row.putInt("user", t.userId);
+            row.putInt("id", t.id);
+            row.putInt("pid", top.processRecord.pid);
+            row.putString("pkg", top.info.packageName);
+            row.putString("page", top.info.name);
+            row.putLong("time", t.lastResume);
+            rows.add(row);
+        }
+    }
+
+    boolean restore(int user, String pkg, int id) {
+        synchronizeTasks();
+        TaskRecord best = null;
+        for (TaskRecord t : mTasks.values()) {
+            ActivityRecord top = t.getTopActivityRecord();
+            if (top == null || user != t.userId || !top.info.packageName.equals(pkg)) continue;
+            if (id >= 0 && t.id != id) continue;
+            if (best == null || t.lastResume >= best.lastResume) best = t;
+        }
+        if (best == null) return false;
+        long token = Binder.clearCallingIdentity();
+        try {
+            for (ActivityManager.AppTask item : mAms.getAppTasks()) {
+                ActivityManager.RecentTaskInfo info = item.getTaskInfo();
+                if (info == null || info.id != best.id || info.baseIntent == null) continue;
+                String action = info.baseIntent.getAction();
+                if (action != null && action.startsWith("blackbox.task.")
+                        && !action.equals("blackbox.task." + user + "." + best.owner)) continue;
+                item.moveToFront();
+                LaunchLog.record("Task restore user=" + user + " pkg=" + pkg + " task=" + best.id);
+                return true;
+            }
+            LaunchLog.record("Task unavailable user=" + user + " pkg=" + pkg + " task=" + best.id);
+        } catch (RuntimeException ex) {
+            LaunchLog.record("Task restore failed task=" + best.id, ex);
+        } finally { Binder.restoreCallingIdentity(token); }
+        return false;
     }
 }

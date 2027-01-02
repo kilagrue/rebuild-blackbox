@@ -17,6 +17,8 @@ public class TaskDescriptionCompat {
         String label = td.getLabel();
         Bitmap icon = td.getIcon();
 
+        if (label != null && icon != null && !label.startsWith("[B" + BActivityThread.getUserId() + "]"))
+            return new ActivityManager.TaskDescription(getTaskDescriptionLabel(BActivityThread.getUserId(), label), icon, td.getPrimaryColor());
         if (label != null && icon != null)
             return td;
 

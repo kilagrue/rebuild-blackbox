@@ -26,6 +26,10 @@ import top.niunaijun.blackbox.entity.am.RunningServiceInfo;
  * 此处无Bug
  */
 public class BActivityManager extends BlackManager<IBActivityManagerService> {
+    public Bundle liveTasks() throws RemoteException { return getService().liveTasks(); }
+    public boolean bringTask(int user, String pkg, int id) throws RemoteException {
+        return getService().bringTask(user, pkg, id);
+    }
     private static final BActivityManager sActivityManager = new BActivityManager();
 
     public static BActivityManager get() {

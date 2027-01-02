@@ -1,6 +1,7 @@
 package top.niunaijun.blackbox.fake.delegate;
 
 import top.niunaijun.blackbox.core.LaunchLog;
+import top.niunaijun.blackbox.core.TaskBall;
 import android.app.Activity;
 import android.app.Application;
 import android.app.Instrumentation;
@@ -107,9 +108,32 @@ public final class AppInstrumentation extends BaseInstrumentationDelegate implem
 
     @Override public void callActivityOnResume(Activity activity) {
         super.callActivityOnResume(activity);
-        LaunchLog.record("Activity resumed: " + activity.getClass().getName());
+        trace(activity, "resume");
+        TaskBall.attach(activity);
     }
 
+    private void trace(Activity a, String event) {
+        LaunchLog.record("Activity " + event + " user=" + BActivityThread.getUserId()
+                + " pkg=" + BActivityThread.getAppPackageName() + " task=" + a.getTaskId()
+                + " page=" + a.getClass().getName() + "@" + Integer.toHexString(System.identityHashCode(a))
+                + " finishing=" + a.isFinishing() + " config=" + a.isChangingConfigurations());
+    }
+
+    @Override public void callActivityOnPause(Activity a) {
+        TaskBall.detach(a);
+        super.callActivityOnPause(a);
+        trace(a, "pause");
+    }
+
+    @Override public void callActivityOnStop(Activity a) {
+        super.callActivityOnStop(a);
+        trace(a, "stop");
+    }
+
+    @Override public void callActivityOnDestroy(Activity a) {
+        super.callActivityOnDestroy(a);
+        trace(a, "destroy");
+    }
     private void checkActivity(Activity activity) {
         LaunchLog.record("callActivityOnCreate: " + activity.getClass().getName());
         StartupProbe.start(activity);
@@ -165,14 +189,14 @@ public final class AppInstrumentation extends BaseInstrumentationDelegate implem
     public void callActivityOnCreate(Activity activity, Bundle icicle, PersistableBundle persistentState) {
         checkActivity(activity);
         super.callActivityOnCreate(activity, icicle, persistentState);
-        LaunchLog.record("Activity created: " + activity.getClass().getName());
+        trace(activity, "create");
     }
 
     @Override
     public void callActivityOnCreate(Activity activity, Bundle icicle) {
         checkActivity(activity);
         super.callActivityOnCreate(activity, icicle);
-        LaunchLog.record("Activity created: " + activity.getClass().getName());
+        trace(activity, "create");
     }
 
     @Override
