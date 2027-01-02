@@ -1,6 +1,6 @@
-# BlackBox 2.5.1 测试安装包
+# BlackBox 2.5.2 测试安装包
 
-这两个 Debug 包包含 release/2.5.1 分支的启动兼容性修改。请根据分身应用的架构选择版本，手机也必须支持该架构。
+这两个 Debug 包包含 release/2.5.2 分支的启动兼容性修改。请根据分身应用的架构选择版本，手机也必须支持该架构。
 
 | 文件 | 应用架构 | 宿主包名 |
 | --- | --- | --- |
@@ -24,7 +24,7 @@
 
 ## 2.2.0 测试重点
 
-版本代码为 41。请在 Android 13 上测试冷启动、加载原生库、图片文件名和分身用户间的数据隔离，并在 Android 10 上回归测试。
+版本代码为 42。请在 Android 13 上测试冷启动、加载原生库、图片文件名和分身用户间的数据隔离，并在 Android 10 上回归测试。
 
 - 从 2.2.3 起，Pictures 与其他目录一样映射至虚拟磁盘。
 - 外部存储在进程初始化时不可用，分身会使用宿主内部的 blackbox/external 目录。恢复挂载后重启进程可能切回外部目录，两处文件不会自动同步。
@@ -71,7 +71,7 @@ java -cp build/path-tests PathMappingTest
 
 ## 附属测试工具
 
-[工具☆黑盒测试员 2.0.0](BlackBoxTester-debug.apk) · [工程及对照测试方法](../top.rebuild.blackbox-tester/README.md)
+[工具☆黑盒测试员 2.1.0](BlackBoxTester-debug.apk) · [工程及对照测试方法](../top.rebuild.blackbox-tester/README.md)
 
 ## 2.3.0 虚拟磁盘选择器
 
@@ -221,3 +221,9 @@ Linux 上运行 JAVA_HOME 指向 JDK 11 的 sh tests/native/check.sh，使用 An
 仅适用于可信应用。在设置 → 其他中填写「私有目录兼容包名」，将「私有目录兼容范围」设为「原生文件目录（内部和外部 files，显示实际路径）」。强行停止黑盒后重新启动，日志应显示 native private paths=NATIVE_FILES。清空包名恢复自动设置。
 
 此模式使匹配包名各分身的 Application 与已适配 Activity 在查询内部 files 和主存储 Android/data/自身包名/files 时返回各自实际宿主路径。它会暴露目录位置，取代该包的自动 WebView 模式，不改写硬编码路径、公共下载目录和其他包名。Activity 包装依赖系统实现，请查看 Activity: native files context installed。使用未修改的测试员 2.0.0（top.rebuild.blackbox_tester）复测第 31 至 34 项。
+
+## 2.5.2 目录描述符代理（实验）
+
+设置 → 其他，指定可信包名并选择「目录描述符代理」，强行停止黑盒后重新打开。测试员包名为 top.rebuild.blackbox_tester。启动日志应显示 FD_FILES。清空包名恢复自动设置，选择「原生文件目录」可回到 2.5.1 的实际路径方案。
+
+对已适配的 Application 和 Activity，使用进程内 /proc/self/fd/N 别名访问内部和主存储外部 files。每个分身进程最多保留三个目录描述符。别名校验失败时返回虚拟路径。此模式取代该包的 WebView 目录特例。不要保存这些别名或跨进程传递。系统可能限制 procfs，使用 O_NOFOLLOW 打开别名本身也可能失败。原生 readlink 等接口仍可能反查实际位置。本模式不接管硬编码路径，不能用作安全隔离边界。

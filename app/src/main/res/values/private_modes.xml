@@ -2,6 +2,7 @@
     <string-array name="private_modes">
         <item>完整兼容（2.4.15）</item>
         <item>仅 WebView 目录（Application.getDir）</item>
+        <item>目录描述符代理（内部和外部 files，实验）</item>
         <item>原生文件目录（内部和外部 files，显示实际路径）</item>
         <item>仅文件目录（files）</item>
         <item>仅 WebView 数据目录规范化</item>
@@ -14,6 +15,7 @@
     <string-array name="private_mode_values" translatable="false">
         <item>ALL</item>
         <item>WEB_DIR</item>
+        <item>FD_FILES</item>
         <item>NATIVE_FILES</item>
         <item>FILES</item>
         <item>WEB_CANONICAL</item>

@@ -16,7 +16,7 @@ public final class VirtualPaths {
     }
 
     public enum Mode {
-        OFF, ALL, WEB_DIR, NATIVE_FILES, FILES, INFO, CONTEXT, CACHE, WEB_CANONICAL, CANONICAL;
+        OFF, ALL, WEB_DIR, FD_FILES, NATIVE_FILES, FILES, INFO, CONTEXT, CACHE, WEB_CANONICAL, CANONICAL;
 
         public static Mode parse(String value) {
             for (Mode mode : values()) if (mode.name().equals(value)) return mode;
@@ -24,14 +24,30 @@ public final class VirtualPaths {
         }
     }
     public final Mode mode;
-    // Only expose the selected app's own files trees on the primary volume.
+    public boolean wrapsFiles() {
+        return mode == Mode.NATIVE_FILES || mode == Mode.FD_FILES;
+    }
+
+    public String filesRoot(String path) {
+        if (path == null) return null;
+        for (String root : new String[]{data + "/files", device + "/files",
+                external + "/Android/data/" + packageName + "/files"}) {
+            if (under(path, root)) return root;
+        }
+        return null;
+    }
+
+    public String descriptorPath(String input, int fd) {
+        if (mode != Mode.FD_FILES || fd < 0) return input;
+        String path = logical(input);
+        String root = filesRoot(path);
+        return root == null ? input : "/proc/self/fd/" + fd + path.substring(root.length());
+    }
+
     public String nativeFiles(String input) {
         if (mode != Mode.NATIVE_FILES || input == null) return input;
         String path = logical(input);
-        if (under(path, data + "/files") || under(path, device + "/files")
-                || under(path, external + "/Android/data/" + packageName + "/files"))
-            return backing(path);
-        return input;
+        return filesRoot(path) == null ? input : backing(path);
     }
 
     // ContextImpl.getDir builds app_<name> without calling canonicalize().

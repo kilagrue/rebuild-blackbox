@@ -1,6 +1,6 @@
 # 工具☆黑盒测试员
 
-独立 Android 应用，版本 2.0.0。工程名为 top.rebuild.blackbox-tester，安装包名为 top.rebuild.blackbox_tester。包含 arm64-v8a 和 armeabi-v7a 原生测试库，不申请网络或广泛存储权限。
+独立 Android 应用，版本 2.1.0。工程名为 top.rebuild.blackbox-tester，安装包名为 top.rebuild.blackbox_tester。包含 arm64-v8a 和 armeabi-v7a 原生测试库，不申请网络或广泛存储权限。
 
 [下载 Debug APK](../dist/BlackBoxTester-debug.apk)
 
@@ -59,3 +59,9 @@ WebView 离线测试先在前台查询剪贴板描述（不读取正文、不记
 Java 创建独立目录和随机标记。C 核对标记后创建带中文和特殊字符的子目录及文件，执行写入、同步、属性检查、遍历、移动、回读、超长路径拒绝以及删除。Java 校验输出并清理本次临时文件。超长路径预计返回 ENAMETOOLONG。若只有绝对路径失败，请保留首个失败操作及 errno。原生库按需加载，不影响前 30 项。
 
 在仓库根目录用 Linux、JDK 11 和 C 编译器运行 sh tests/native/probe.sh（需设置 JAVA_HOME），可验证同一份 C 源码的正反例和重复借用目录描述符。该测试不包含 Android 系统的权限和路径代理。
+
+## 2.1.0 目录描述符专项
+
+第 31 至 34 项沿用旧判定。第 35 项在内部和外部 files 各自创建两个目录，用 renameat 移动并验证内容。第 36 项使用四个线程完成共 16 次移动及回读。第 37 项检查 Java 绝对路径和规范化路径是否含已知宿主特征，不验证原生 readlink。
+
+第 38 至 40 项使用独立标记文件 .bbtester-isolation-v1。用户 0 点 A，用户 1 点 B，首次创建标记显示黄色。重启黑盒，再分别点 A 和 B，应均为绿色。发现不匹配时不覆盖。第 40 项清除当前用户的测试标记。测试员不自动识别用户编号，单独一次绿灯不能证明用户间隔离。

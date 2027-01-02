@@ -120,7 +120,7 @@ public final class AppInstrumentation extends BaseInstrumentationDelegate implem
         ActivityInfo info = BRActivity.get(activity).mActivityInfo();
         ContextCompat.fix(activity);
         VirtualPaths view = IOCore.get().paths();
-        if (view != null && view.mode == VirtualPaths.Mode.NATIVE_FILES) {
+        if (view != null && view.wrapsFiles()) {
             // Activity delegates files queries to its own base, not Application.
             Context base = activity.getBaseContext();
             if (base != null && !(base instanceof WebDirectoryContext)) {

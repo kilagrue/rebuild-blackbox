@@ -56,6 +56,13 @@ public class VirtualPathsTest {
             check(v.external, probe.applicationDir(v.external, "webview", processSuffix));
             boolean files = mode == Mode.NATIVE_FILES;
             String tailFiles = "/Android/data/org.sample/files";
+            boolean fd = mode == Mode.FD_FILES;
+            check(fd ? "/proc/self/fd/8" : v.data + "/files", probe.descriptorPath(v.data + "/files", 8));
+            check(fd ? "/proc/self/fd/9/Music" : v.external + tailFiles + "/Music",
+                    probe.descriptorPath(v.external + tailFiles + "/Music", 9));
+            check(v.data + "/files2", probe.descriptorPath(v.data + "/files2", 8));
+            check(v.external + "/Download", probe.descriptorPath(v.external + "/Download", 9));
+            check(v.data + "/files", probe.descriptorPath(v.data + "/files", -1));
             check((files ? ce : v.data) + "/files", probe.nativeFiles(v.data + "/files"));
             check((files ? disk : v.external) + tailFiles + "/Music", probe.nativeFiles(v.external + tailFiles + "/Music"));
             for (String other : new String[]{v.data, v.data + "/cache", v.data + "/files2",

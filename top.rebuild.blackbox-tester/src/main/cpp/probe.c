@@ -85,3 +85,15 @@ JNIEXPORT void JNICALL Java_top_rebuild_blackbox_1tester_NativeProbe_run(
         if (ex) (*env)->ThrowNew(env, ex, message);
     }
 }
+
+// Both descriptors are borrowed from Java and point at fresh probe directories.
+JNIEXPORT void JNICALL Java_top_rebuild_blackbox_1tester_NativeProbe_move(
+        JNIEnv *env, jclass type, jint source, jint destination) {
+    (void)type;
+    if (renameat(source, "source", destination, "moved") == 0) return;
+    int error = errno;
+    char message[128];
+    snprintf(message, sizeof(message), "renameat errno=%d (%s)", error, strerror(error));
+    jclass ex = (*env)->FindClass(env, "java/io/IOException");
+    if (ex) (*env)->ThrowNew(env, ex, message);
+}

@@ -46,6 +46,22 @@ public class ProbeTest {
             }
         }
 
+        VirtualPaths fdView = new VirtualPaths(0, "sample", "/disk", "/private", null, null,
+                VirtualPaths.Mode.FD_FILES);
+        Path alias = Paths.get(fdView.descriptorPath(fdView.data + "/files", 9));
+        Path child = Files.createDirectory(root.resolve("原生 目录"));
+        Files.writeString(child.resolve("java"), marker);
+        NativeProbe.run(alias.resolve(child.getFileName()).toString(), -1, marker);
+        if (!marker.equals(Files.readString(child.resolve("回读.txt")))) throw new AssertionError();
+        Files.delete(child.resolve("回读.txt"));
+        Files.delete(child);
+        Files.writeString(root.resolve("source"), marker);
+        NativeProbe.move(9, 8);
+        Path moved = root.resolveSibling("dest").resolve("moved");
+        if (Files.exists(root.resolve("source")) || !marker.equals(Files.readString(moved)))
+            throw new AssertionError("renameat");
+        Files.delete(moved);
+        Files.delete(moved.getParent());
         Files.delete(root);
         System.out.println("Raw path, borrowed directory FD, Java/C and negative checks passed");
     }

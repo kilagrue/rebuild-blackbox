@@ -129,6 +129,15 @@ public class MainActivity extends Activity {
         test("C · 私有目录 · 目录描述符", () -> nativeProbe(getFilesDir(), true));
         test("C · 外部目录 · 绝对路径", () -> nativeProbe(getExternalFilesDir(null), false));
         test("C · 外部目录 · 目录描述符", () -> nativeProbe(getExternalFilesDir(null), true));
+        test("C · 跨目录移动", () -> { moveProbe(getFilesDir()); moveProbe(getExternalFilesDir(null)); log("内外部目录分别移动并回读成功"); });
+        test("C · 并发移动与回读", this::concurrentMove);
+        test("files · 宿主路径检查", () -> {
+            inspectFiles("内部", getFilesDir());
+            inspectFiles("外部", getExternalFilesDir(null));
+        });
+        test("files · 用户标记 A", () -> fileMarkers("A", false));
+        test("files · 用户标记 B", () -> fileMarkers("B", false));
+        test("files · 清除用户标记", () -> fileMarkers("", true));
         if (active != null && !waiting) {
             log(警告, "界面重建，测试中断");
             finishLog();
@@ -544,6 +553,96 @@ public class MainActivity extends Activity {
     }
 
     private void probe(File dir) throws Exception { probe(dir, false); }
+    private void fileMarker(File dir, String slot, boolean clear) throws IOException {
+        if (dir == null) throw new IOException("目录不可用");
+        File file = new File(dir, ".bbtester-isolation-v1");
+        if (clear) {
+            if (file.exists() && !file.delete()) throw new IOException("标记清除失败");
+            return;
+        }
+        if (file.createNewFile()) {
+            try (FileOutputStream stream = new FileOutputStream(file)) {
+                stream.write(slot.charAt(0));
+            }
+            log(警告, "首次写入标记 " + slot + "，切换用户后再次验证");
+        }
+        try (FileInputStream stream = new FileInputStream(file)) {
+            if (stream.read() != slot.charAt(0) || stream.read() != -1)
+                throw new IOException("检测到其他标记或内容异常，未覆盖");
+        }
+        log("files 标记 " + slot + " 回读一致");
+    }
+
+    private void fileMarkers(String slot, boolean clear) throws IOException {
+        log("内部目录");
+        fileMarker(getFilesDir(), slot, clear);
+        log("外部目录");
+        fileMarker(getExternalFilesDir(null), slot, clear);
+    }
+
+    private void moveProbe(File root) throws IOException {
+        if (root == null) throw new IOException("目录不可用");
+        String id = UUID.randomUUID().toString();
+        File left = new File(root, "起点-" + id), right = new File(root, "终点-" + id);
+        File from = new File(left, "source"), to = new File(right, "moved");
+        byte[] expected = id.getBytes("UTF-8");
+        if (!left.mkdir()) throw new IOException("创建源目录失败");
+        boolean created = false;
+        try {
+            created = right.mkdir();
+            if (!created) throw new IOException("创建目标目录失败");
+            try (FileOutputStream stream = new FileOutputStream(from)) { stream.write(expected); }
+            try (ParcelFileDescriptor src = ParcelFileDescriptor.open(left, ParcelFileDescriptor.MODE_READ_ONLY);
+                 ParcelFileDescriptor dst = ParcelFileDescriptor.open(right, ParcelFileDescriptor.MODE_READ_ONLY)) {
+                NativeProbe.move(src.getFd(), dst.getFd());
+            }
+            if (from.exists()) throw new IOException("移动后源文件仍存在");
+            try (DataInputStream in = new DataInputStream(new FileInputStream(to))) {
+                byte[] actual = new byte[expected.length];
+                in.readFully(actual);
+                if (!Arrays.equals(actual, expected) || in.read() != -1) throw new IOException("移动后内容不一致");
+            }
+        } finally {
+            if (from.exists() && !from.delete()) log(警告, "源文件清理失败");
+            if (created && to.exists() && !to.delete()) log(警告, "目标文件清理失败");
+            if (!left.delete()) log(警告, "源目录清理失败");
+            if (created && !right.delete()) log(警告, "目标目录清理失败");
+        }
+    }
+
+    private void concurrentMove() throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(4);
+        try {
+            List<Callable<Void>> jobs = new ArrayList<>();
+            for (int i = 0; i < 4; i++) {
+                final boolean external = (i & 1) != 0;
+                jobs.add(() -> {
+                    for (int round = 0; round < 4; round++) {
+                        if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+                        moveProbe(external ? getExternalFilesDir(null) : getFilesDir());
+                    }
+                    return null;
+                });
+            }
+            for (Future<Void> job : pool.invokeAll(jobs, 30, TimeUnit.SECONDS)) job.get();
+            log("4 个线程完成 16 次跨目录移动及逐字节校验");
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    private void inspectFiles(String label, File dir) throws IOException {
+        if (dir == null) throw new IOException(label + "不可用");
+        String raw = dir.getAbsolutePath(), canonical = dir.getCanonicalPath();
+        boolean alias = raw.startsWith("/proc/self/fd/");
+        boolean exposed = false;
+        for (String path : new String[]{raw, canonical}) {
+            if (path.contains("/blackbox/") || path.contains("/top.niunaijun.blackboxa")) exposed = true;
+        }
+        log(label + "  描述符别名=" + alias + "  规范化后变化=" + !raw.equals(canonical));
+        if (exposed) log(警告, label + " 路径含黑盒宿主目录特征");
+    }
+
     private void nativeProbe(File root, boolean descriptor) throws IOException {
         if (root == null) throw new IOException("目录不可用");
         String marker = UUID.randomUUID().toString();
