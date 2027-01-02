@@ -35,6 +35,18 @@ public class NativeCore {
 
     public static native void init(int apiLevel);
 
+    private static int watchReports;
+
+    @Keep
+    private static synchronized void watchStatus(int kind, int wd, int error) {
+        if (kind == 0) {
+            LaunchLog.record("FileObserver: batch=" + (wd != 0) + " single=" + (error != 0));
+        } else if (watchReports++ < 24) {
+            LaunchLog.record("FileObserver: " + (kind == 1 ? "single" : "batch")
+                    + " wd=" + wd + " retryErrno=" + error);
+        }
+    }
+
     public static native void enableIO();
 
 

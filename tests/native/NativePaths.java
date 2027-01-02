@@ -8,6 +8,7 @@ public class NativePaths {
     static native String[] watch(String[] paths);
     static native long zip(String path);
     static native int calls();
+    static native void kernelWatch();
 
     public static void main(String[] args) {
         System.load(args[0]);
@@ -24,6 +25,7 @@ public class NativePaths {
         try { watch(input); throw new AssertionError(); } catch (SecurityException expected) {}
         try { zip(input[1023]); throw new AssertionError(); } catch (SecurityException expected) {}
         if (calls() != 1 || zip("/sdcard/test.zip") != 42 || calls() != 2) throw new AssertionError();
+        kernelWatch();
         System.out.println("Native paths passed");
     }
 }

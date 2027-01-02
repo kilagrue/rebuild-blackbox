@@ -12,6 +12,7 @@
 class BoxCore {
 public:
     static JavaVM *getJavaVM();
+    static void watchStatus(JNIEnv *, jint, jint, jint);
     static int getApiLevel();
     static int getCallingUid(JNIEnv *env, int orig);
     static jstring logicalPath(JNIEnv *env, jstring path);

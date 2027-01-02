@@ -26,6 +26,7 @@ import java.security.MessageDigest;
 import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
@@ -566,13 +567,27 @@ public class MainActivity extends Activity {
     }
 
     private void watchProbe() throws Exception {
-        File root = getFilesDir();
+        // Avoid sharing an inotify watch descriptor with other observers of files/.
+        File root = new File(getFilesDir(), "bb-watch-" + UUID.randomUUID());
+        if (!root.mkdir()) throw new IOException("无法创建独立监听目录");
+        try {
+            watchEvents(root);
+        } finally {
+            if (!root.delete()) log(警告, "未清理监听目录");
+        }
+    }
+
+    private void watchEvents(File root) throws Exception {
         File target = new File(root, "监听-" + UUID.randomUUID());
+        AtomicInteger callbacks = new AtomicInteger();
+        AtomicInteger matching = new AtomicInteger();
         CountDownLatch created = new CountDownLatch(1);
         CountDownLatch deleted = new CountDownLatch(1);
         FileObserver observer = new FileObserver(root.getAbsolutePath(), FileObserver.CREATE | FileObserver.DELETE) {
             @Override public void onEvent(int event, String name) {
+                callbacks.incrementAndGet();
                 if (!target.getName().equals(name)) return;
+                matching.incrementAndGet();
                 if ((event & CREATE) != 0) created.countDown();
                 if ((event & DELETE) != 0) deleted.countDown();
             }
@@ -582,10 +597,14 @@ public class MainActivity extends Activity {
             observer.startWatching();
             owned = target.createNewFile();
             if (!owned) throw new IOException("无法创建监听测试文件");
-            if (!created.await(3, TimeUnit.SECONDS)) throw new IOException("未收到 CREATE 事件");
+            boolean sawCreate = created.await(3, TimeUnit.SECONDS);
             if (!target.delete()) throw new IOException("无法删除监听测试文件");
             owned = false;
-            if (!deleted.await(3, TimeUnit.SECONDS)) throw new IOException("未收到 DELETE 事件");
+            boolean sawDelete = deleted.await(3, TimeUnit.SECONDS);
+            log("回调=" + callbacks.get() + "  同名=" + matching.get()
+                    + "  CREATE=" + sawCreate + "  DELETE=" + sawDelete);
+            if (!sawCreate || !sawDelete) throw new IOException(callbacks.get() == 0 ? "未收到任何目录事件"
+                    : matching.get() == 0 ? "回调文件名不匹配" : "缺少事件或回调超时");
             log("收到同名文件的 CREATE 和 DELETE 事件");
         } finally {
             observer.stopWatching();

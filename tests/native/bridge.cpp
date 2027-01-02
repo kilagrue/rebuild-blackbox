@@ -35,3 +35,47 @@ extern "C" JNIEXPORT jlong JNICALL Java_NativePaths_zip(JNIEnv *env, jclass cls,
     return new_zipOpen(env, cls, path, 7, 123, JNI_TRUE);
 }
 extern "C" JNIEXPORT jint JNICALL Java_NativePaths_calls(JNIEnv *, jclass) { return invoked; }
+
+#include <fcntl.h>
+#include <unistd.h>
+#include <cstdlib>
+#include <string>
+static jint lastError;
+void BoxCore::watchStatus(JNIEnv *, jint, jint, jint error) { lastError = error; }
+
+extern "C" JNIEXPORT void JNICALL Java_NativePaths_kernelWatch(JNIEnv *env, jclass cls) {
+    char dir[] = "/tmp/bb-watch-XXXXXX";
+    assert(mkdtemp(dir));
+    int fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+    assert(fd >= 0);
+    auto strings = env->FindClass("java/lang/String");
+    auto paths = env->NewObjectArray(2, strings, env->NewStringUTF(dir));
+    auto descriptors = env->NewIntArray(2);
+    jint initial[] = {99, -1};
+    env->SetIntArrayRegion(descriptors, 0, 2, initial);
+    // Simulate one successful and one failed Android watch in a batch.
+    new_watchMany(env, cls, fd, paths, IN_CREATE | IN_DELETE, descriptors);
+    assert(!env->ExceptionCheck());
+    jint result[2];
+    env->GetIntArrayRegion(descriptors, 0, 2, result);
+    assert(result[0] == 99 && result[1] >= 0 && lastError == 0);
+    std::string path = std::string(dir) + "/监听-test";
+    int file = open(path.c_str(), O_CREAT | O_EXCL | O_WRONLY, 0600);
+    assert(file >= 0);
+    close(file);
+    assert(unlink(path.c_str()) == 0);
+    alignas(inotify_event) char events[4096];
+    ssize_t n = read(fd, events, sizeof(events));
+    int seen = 0;
+    for (ssize_t i = 0; i < n;) {
+        auto ev = reinterpret_cast<inotify_event *>(events + i);
+        assert(ev->wd == result[1] && !strcmp(ev->name, "监听-test"));
+        seen |= ev->mask;
+        i += sizeof(*ev) + ev->len;
+    }
+    assert(seen == (IN_CREATE | IN_DELETE));
+    assert(rmdir(dir) == 0);
+    assert(checkedWatch(env, 1, fd, env->NewStringUTF(dir), IN_CREATE, -1) == -1);
+    assert(lastError == ENOENT);
+    close(fd);
+}

@@ -1,6 +1,6 @@
-# BlackBox 2.4.19 测试安装包
+# BlackBox 2.4.20 测试安装包
 
-这两个 Debug 包包含 release/2.4.19 分支的启动兼容性修改。请根据分身应用的架构选择版本，手机也必须支持该架构。
+这两个 Debug 包包含 release/2.4.20 分支的启动兼容性修改。请根据分身应用的架构选择版本，手机也必须支持该架构。
 
 | 文件 | 应用架构 | 宿主包名 |
 | --- | --- | --- |
@@ -24,7 +24,7 @@
 
 ## 2.2.0 测试重点
 
-版本代码为 37。请在 Android 13 上测试冷启动、加载原生库、图片文件名和分身用户间的数据隔离，并在 Android 10 上回归测试。
+版本代码为 38。请在 Android 13 上测试冷启动、加载原生库、图片文件名和分身用户间的数据隔离，并在 Android 10 上回归测试。
 
 - 从 2.2.3 起，Pictures 与其他目录一样映射至虚拟磁盘。
 - 外部存储在进程初始化时不可用，分身会使用宿主内部的 blackbox/external 目录。恢复挂载后重启进程可能切回外部目录，两处文件不会自动同步。
@@ -71,7 +71,7 @@ java -cp build/path-tests PathMappingTest
 
 ## 附属测试工具
 
-[工具☆黑盒测试员 1.6.0](BlackBoxTester-debug.apk) · [工程及对照测试方法](../top.rebuild.blackbox-tester/README.md)
+[工具☆黑盒测试员 1.6.1](BlackBoxTester-debug.apk) · [工程及对照测试方法](../top.rebuild.blackbox-tester/README.md)
 
 ## 2.3.0 虚拟磁盘选择器
 
@@ -195,3 +195,9 @@ Android 12 及以上版本中，分身 Context 直接调用系统服务时使用
 ZipFile.open 和 FileObserver.startWatching 的匹配 JNI 签名沿用当前用户的路径映射。批量监听按原顺序先转换所有路径，转换失败时不提交监听。移除未使用的原生字符串规则表。保留 2.4.18 的 WebView 兼容策略及宿主路径例外。此版本未接管第三方动态库直接调用 libc 或系统调用的文件访问。
 
 使用 Linux JDK 11、C++ 编译器，在仓库根目录设置 JAVA_HOME 后运行 sh tests/native/check.sh。该测试在 JVM 上替换 Android 原生端点，验证 JNI 参数转发和拒绝路径，不能验证具体系统的 JNI 注册。请在 Android 真机上用测试员 1.6.0 复测三个「原生路径」项目。
+
+## 2.4.20 目录监听
+
+FileObserver 注册返回负数时，仅用已映射的路径、原事件掩码和原监听描述符重试。启动诊断日志中 batch 和 single 表示找到的接口，wd 为最终监听编号，负值表示失败，retryErrno 为重试错误码。每个进程最多记录 24 条注册结果，不记录路径。
+
+测试员 1.6.1 第 30 项改用独立临时目录，分别等待创建和删除，记录总回调数和同名回调数。Linux 本地 JNI 测试增加部分注册失败、真实 inotify 事件及目录不存在的错误码验证。Android 设备仍需复测。

@@ -1,6 +1,6 @@
 # 工具☆黑盒测试员
 
-独立 Android 应用，版本 1.6.0。工程名为 top.rebuild.blackbox-tester，安装包名为 top.rebuild.blackbox_tester。无原生库，不申请网络或广泛存储权限。
+独立 Android 应用，版本 1.6.1。工程名为 top.rebuild.blackbox-tester，安装包名为 top.rebuild.blackbox_tester。无原生库，不申请网络或广泛存储权限。
 
 [下载 Debug APK](../dist/BlackBoxTester-debug.apk)
 
@@ -48,4 +48,4 @@ WebView 离线测试先在前台查询剪贴板描述（不读取正文、不记
 
 ## 原生路径
 
-分别在内部 files 和外部应用 files 下创建中文名临时 ZIP，由 ZipOutputStream 写入，再用 ZipFile 验证条目与完整字节。目录监听测试在内部 files 下创建并删除唯一命名的临时文件，各等待最多 3 秒确认匹配的 CREATE、DELETE 事件。建议在盒外和两个分身用户下分别运行。
+分别在内部 files 和外部应用 files 下创建中文名临时 ZIP，由 ZipOutputStream 写入，再用 ZipFile 验证条目与完整字节。目录监听测试在内部 files 的独立临时目录下创建并删除唯一命名的临时文件，各等待最多 3 秒确认匹配的 CREATE、DELETE 事件。建议在盒外和两个分身用户下分别运行。

@@ -18,6 +18,7 @@ struct {
     jclass NativeCoreClass;
     jmethodID getCallingUidId;
     jmethodID logicalPath;
+    jmethodID watchStatus;
     jmethodID databasePath;
     jmethodID redirectPathString;
     jmethodID redirectPathFile;
@@ -65,6 +66,10 @@ jlongArray BoxCore::loadEmptyDex(JNIEnv *env) {
     return (jlongArray) env->CallStaticObjectMethod(VMEnv.NativeCoreClass, VMEnv.loadEmptyDex);
 }
 
+void BoxCore::watchStatus(JNIEnv *env, jint kind, jint wd, jint error) {
+    env->CallStaticVoidMethod(VMEnv.NativeCoreClass, VMEnv.watchStatus, kind, wd, error);
+}
+
 int BoxCore::getApiLevel() {
     return VMEnv.api_level;
 }
@@ -106,6 +111,7 @@ void init(JNIEnv *env, jobject clazz, jint api_level) {
     ALOGD("NativeCore init.");
     VMEnv.api_level = api_level;
     VMEnv.NativeCoreClass = (jclass) env->NewGlobalRef(env->FindClass(VMCORE_CLASS));
+    VMEnv.watchStatus = env->GetStaticMethodID(VMEnv.NativeCoreClass, "watchStatus", "(III)V");
     VMEnv.getCallingUidId = env->GetStaticMethodID(VMEnv.NativeCoreClass, "getCallingUid", "(I)I");
     VMEnv.databasePath = env->GetStaticMethodID(VMEnv.NativeCoreClass, "databasePath",
                                                   "(Ljava/lang/String;I)Ljava/lang/String;");
